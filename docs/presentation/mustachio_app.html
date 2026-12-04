@@ -1,0 +1,879 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mustachio for the feast app</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* A 1280x720 stage scaled to the window, in the format of new_method_bm.html and
+   mustachio_model.html: each slide is a clip, the animation explains the mechanism
+   and a subtitle names the current step. Every number is from the runs in
+   mustachio/README.md (section 9) and runs/eval/app-*.json; every sample is real
+   output of the bundles on the app's held-out suite. */
+:root{
+  color-scheme: light;
+  --paper:#f5f7fc; --card:#ffffff; --ink:#1d2440; --muted:#5a6280; --faint:#8e95ad; --line:#dde2ee;
+  --direct:#2a78d6; --active:#eb6834; --classes:#1baf7a; --decision:#eda100; --active2:#e87ba4;
+  --hier:#6250d6; --routed:#008300;
+  --direct-t:#dcebfb; --active-t:#fde4d8; --classes-t:#d6f3e7; --decision-t:#fdeec9; --active2-t:#fbe3ec;
+  --hier-t:#e5e1fa; --routed-t:#d9efd9;
+  --ok:#0f7a4a; --ok-t:#dcf3e6; --bad:#c62e2e; --bad-t:#fbe2e1;
+  --display:"Fredoka","Segoe UI","Trebuchet MS",system-ui,sans-serif;
+  --body:"Nunito","Segoe UI",system-ui,-apple-system,sans-serif;
+  --mono:"JetBrains Mono","Cascadia Mono",Consolas,ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:16px/1.45 var(--body);overflow:hidden}
+#viewport{position:fixed;inset:0 0 58px 0;display:flex;align-items:center;justify-content:center}
+#stage{position:relative;width:1280px;height:720px;flex:none;transform-origin:center center;
+  background:radial-gradient(circle at 1px 1px,#dfe4f0 1.2px,transparent 1.3px) 0 0/26px 26px,var(--paper);border-radius:18px;overflow:hidden}
+.slide{position:absolute;inset:0;display:none}
+.slide.on{display:block}
+.abs{position:absolute}
+
+/* ---------- type ---------- */
+h1,h2,h3{font-family:var(--display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+h1{font-size:62px;line-height:1.02;font-weight:700}
+h2{font-size:40px;line-height:1.05;font-weight:600;margin-top:8px}
+h3{font-size:19px;font-weight:600}
+.head{position:absolute;left:64px;top:34px}
+.kicker{display:inline-flex;align-items:center;gap:8px;font:700 13px/1 var(--body);letter-spacing:.08em;text-transform:uppercase;
+  padding:7px 12px;border:2.5px solid var(--ink);border-radius:999px;background:var(--k,#fff)}
+.kicker i{width:10px;height:10px;border-radius:50%;background:var(--kc,var(--ink));border:2px solid var(--ink)}
+.lbl{position:absolute;font:700 13px/1.25 var(--body);color:var(--muted);white-space:nowrap}
+.lbl b{color:var(--ink);font:600 22px var(--display)}
+.big{font:600 26px/1 var(--display);color:var(--ink)}
+.note{position:absolute;font:600 14px/1.4 var(--body);color:var(--muted)}
+.mono{font-family:var(--mono)}
+
+.subs{position:absolute;left:0;right:0;top:640px;height:46px;display:grid;place-items:center;pointer-events:none}
+.subs span{grid-area:1/1;font:700 19px/1 var(--body);color:#fff;background:var(--ink);padding:12px 20px;border-radius:999px;white-space:nowrap}
+.badges{position:absolute;right:64px;top:44px;display:flex;gap:10px}
+.bdg{background:#fff;border:3px solid var(--ink);border-radius:14px;box-shadow:3px 3px 0 var(--ink);padding:6px 12px;text-align:center;min-width:104px}
+.bdg b{display:block;font:700 24px/1.1 var(--display);color:var(--c,var(--ink))}
+.bdg span{display:block;font:700 11px/1.2 var(--body);color:var(--muted);letter-spacing:.03em}
+
+/* ---------- cartoon objects ---------- */
+.card{position:absolute;background:var(--card);border:3px solid var(--ink);border-radius:16px;box-shadow:5px 5px 0 var(--ink)}
+.card.pad{padding:14px 16px}
+.card .t{font:800 12px/1.2 var(--body);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.card .s{font:600 13.5px/1.35 var(--body);color:var(--muted);margin-top:6px}
+.char{position:absolute}
+.char svg{display:block;overflow:visible}
+.phone{position:absolute;width:230px;height:450px;border:4px solid var(--ink);border-radius:36px;background:#fff;box-shadow:6px 6px 0 var(--ink);overflow:hidden}
+.phone .notch{position:absolute;top:9px;left:50%;width:70px;height:15px;margin-left:-35px;background:var(--ink);border-radius:10px}
+.phone .pbar{padding:34px 14px 8px;font:700 16px var(--display);border-bottom:2.5px solid var(--line)}
+.phone .pbar::after{content:".";color:var(--active)}
+.phone .chat{padding:10px;display:flex;flex-direction:column;gap:8px}
+.bub{max-width:88%;padding:7px 10px;border-radius:14px;font-size:13.5px;line-height:1.35;border:2px solid var(--ink);background:var(--direct-t)}
+.bub.me{align-self:flex-end;border-bottom-right-radius:4px}
+.bub.abs{max-width:none;white-space:nowrap;border-bottom-right-radius:4px}
+.bub.ai{background:#fff;border-bottom-left-radius:4px}
+.bub .row{font:600 11.5px/1.3 var(--mono);padding:3px 0;border-bottom:1.5px dashed var(--line);color:var(--muted)}
+.phone.sm .chat{gap:6px;padding:8px 10px}
+.phone.sm .bub{font-size:12.5px;padding:6px 9px}
+.phone.sm .bub .row{font-size:10.5px}
+.phone.xs .chat{gap:5px;padding:8px 10px}
+.phone.xs .bub{font-size:12px;padding:5px 8px;line-height:1.32}
+.phone.xs .bub .row{font-size:10px;padding:2px 0}
+.sep{align-self:center;font:800 10px/1 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--faint);padding:2px 0}
+/* the card the app draws for draft/share/save: the user presses the button */
+.rcard{display:flex;align-items:center;justify-content:space-between;gap:8px;border:2px solid var(--ink);border-radius:10px;background:var(--paper);padding:5px 7px;margin:5px 0;font:800 11.5px/1.2 var(--body)}
+.rcard .btn{flex:none;font:800 11px/1 var(--body);color:#fff;background:var(--ok);border:2px solid var(--ink);border-radius:7px;padding:5px 8px}
+.chip{position:absolute;white-space:nowrap;font:600 13px/1 var(--mono);padding:8px 11px;background:#fff;border:2.5px solid var(--ink);border-radius:10px;box-shadow:3px 3px 0 var(--ink)}
+.chip.ok{background:var(--ok-t)}
+.chip.ok::after{content:" ✓";color:var(--ok);font-weight:700}
+.chip.no{background:var(--bad-t)}
+.chip.no::after{content:" ✗";color:var(--bad);font-weight:700}
+.chip.st{position:static}
+.tag{position:absolute;white-space:nowrap;font:800 11px/1 var(--body);letter-spacing:.06em;text-transform:uppercase;padding:6px 9px;border-radius:999px;border:2px solid var(--ink);background:#fff}
+.stamp{position:absolute;font:800 14px/1 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--bad);border:3px solid var(--bad);border-radius:8px;padding:6px 9px;background:rgba(255,255,255,.92);transform:rotate(-8deg);white-space:nowrap}
+.traveler{position:absolute;left:0;top:0;offset-anchor:center;offset-rotate:0deg;offset-distance:100%;opacity:0;z-index:6}
+.callcard{position:absolute;font:600 14px/1.35 var(--mono);background:#fff;border:3px solid var(--ink);border-radius:12px;padding:11px 13px;box-shadow:4px 4px 0 var(--ink);white-space:nowrap}
+.caret::after{content:"▍";animation:caret .9s steps(1) infinite;color:var(--muted)}
+.outbox{position:absolute;background:#fff;border:3px solid var(--ink);border-radius:14px;box-shadow:5px 5px 0 var(--ink);padding:12px 16px;font:600 18px/1.5 var(--mono)}
+.hb{display:grid;grid-template-columns:70px 1fr 40px;align-items:center;gap:8px;margin:7px 0}
+.hb .k{font-size:13px;font-weight:700;color:var(--muted)}
+.hb .v{font:700 16px var(--display);font-variant-numeric:tabular-nums;text-align:right}
+.hb .bt{height:18px;border:2.5px solid var(--ink);border-radius:7px;background:#fff;overflow:hidden}
+.hb .bt i{display:block;height:100%;width:var(--w);background:var(--c)}
+.panel{position:absolute;background:#fff;border:3px solid var(--ink);border-radius:16px;box-shadow:5px 5px 0 var(--ink);padding:12px 16px}
+.panel h3{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.panel h3 small{font:600 12px var(--body);color:var(--faint);white-space:nowrap}
+.rrow{display:grid;grid-template-columns:var(--kw,150px) 1fr 64px;gap:10px;align-items:center;margin-top:10px}
+.rrow .k{font-size:13px;font-weight:700;display:flex;align-items:center;gap:7px;white-space:nowrap}
+.rrow .k i{width:11px;height:11px;border-radius:50%;border:2px solid var(--ink);flex:none}
+.rrow .bt{height:20px;border-radius:6px;background:#eef1f8;overflow:hidden;border:2px solid var(--ink)}
+.rrow .bt i{display:block;height:100%;width:var(--w);background:var(--c)}
+.rrow .v{font:700 16px var(--display);text-align:right;font-variant-numeric:tabular-nums}
+.rsep{margin-top:10px;font:800 11px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--faint);border-top:2px dashed var(--line);padding-top:8px}
+/* two bars per row: stock (blue) above, mustachio-app (green) below */
+.prow{display:grid;grid-template-columns:var(--kw,170px) 1fr 58px;grid-template-rows:auto auto;column-gap:10px;row-gap:4px;align-items:center;margin-top:9px}
+.prow .k{grid-row:1/3;font-size:13px;font-weight:700;line-height:1.2}
+.prow .bt{height:13px;border-radius:5px;background:#eef1f8;overflow:hidden;border:2px solid var(--ink)}
+.prow .bt i{display:block;height:100%;width:var(--w);background:var(--c)}
+.prow .v{font:700 14px/1 var(--display);text-align:right;font-variant-numeric:tabular-nums}
+.legend{display:flex;gap:14px;margin-top:6px;font:700 12px var(--body);color:var(--muted)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:50%;border:2px solid var(--ink);margin-right:5px;vertical-align:-1px}
+.drow{display:grid;grid-template-columns:96px 1fr 92px;gap:8px;align-items:center;height:19px;margin-top:2px}
+.drow .k{font:700 12.5px var(--body);white-space:nowrap}
+.drow .v{font:700 12.5px var(--display);text-align:right;white-space:nowrap}
+.crow{display:grid;grid-template-columns:1fr 44px 18px 44px;gap:6px;align-items:center;margin-top:3px;font:700 13px/1.2 var(--body)}
+.crow .a{font:700 16px var(--display);text-align:right;color:var(--direct)}
+.crow .b{font:700 16px var(--display);text-align:right;color:var(--ok)}
+.crow .b.worse{color:var(--bad)}
+.crow .ar{color:var(--faint);text-align:center}
+.take{position:absolute;width:560px;height:150px;background:#fff;border:3px solid var(--ink);border-radius:16px;box-shadow:5px 5px 0 var(--ink);padding:16px 18px 14px 82px}
+.take .badge{position:absolute;left:18px;top:18px;width:46px;height:46px;border-radius:12px;border:3px solid var(--ink);background:var(--c)}
+.take .who{font:800 12px var(--body);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.take h3{font-size:22px;margin-top:2px}
+.take .nums{display:flex;gap:18px;margin-top:10px}
+.take .nums b{font:700 22px var(--display)}
+.take .nums span{display:block;font:700 11.5px var(--body);color:var(--muted)}
+.nexts{position:absolute;left:64px;top:510px;display:flex;gap:12px;flex-wrap:wrap;width:1152px;align-items:center}
+.nexts .chip{position:static;font-family:var(--body);font-weight:700}
+.srow{position:absolute;left:64px;display:flex;align-items:center;gap:14px;width:1160px}
+.srow .bub{flex:none;max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom-right-radius:4px}
+.srow .chip{position:static;flex:none;font-size:12px}
+.srow .tag{position:static;flex:none;min-width:74px;text-align:center}
+.srow .why{font:700 12.5px var(--body);color:var(--bad);white-space:nowrap}
+a.hf{display:inline-flex;align-items:center;gap:8px;margin-top:22px;font:700 14px var(--body);color:var(--ink);text-decoration:none;
+  padding:8px 13px;border:2.5px solid var(--ink);border-radius:10px;background:var(--decision-t);box-shadow:3px 3px 0 var(--ink)}
+a.hf:focus-visible{outline:3px solid var(--direct);outline-offset:2px}
+
+/* the message as the model reads it: the app's lines around the user's words */
+.msg{position:absolute;background:#fff;border:3px solid var(--ink);border-radius:14px;box-shadow:5px 5px 0 var(--ink);padding:10px 16px;font:600 14px/1.8 var(--mono)}
+.msg .ln{display:block;white-space:nowrap;color:var(--muted)}
+.msg .ln.usr{color:var(--ink)}
+.msg .ln.usr span{background:var(--direct-t);border-radius:4px;padding:1px 5px}
+.msg .ln.code span{background:var(--decision-t);border-radius:4px;padding:1px 4px;color:var(--ink)}
+/* tool tiles */
+.tiles{display:grid;gap:9px;margin-top:10px}
+.tile{border:2.5px solid var(--ink);border-radius:10px;background:#fff;padding:7px 10px}
+.tile b{display:block;font:600 13px/1.25 var(--mono)}
+.tile span{display:block;font:600 12px/1.3 var(--body);color:var(--muted);margin-top:3px}
+.tile.cardonly{background:var(--active2-t)}
+.tile.cardonly b::after{content:"card";margin-left:7px;font:800 9.5px/1 var(--body);letter-spacing:.06em;text-transform:uppercase;padding:2px 6px;border:1.5px solid var(--ink);border-radius:999px;background:#fff;vertical-align:2px}
+/* a comparison table: label | left model | right model */
+.cmp{position:absolute;display:grid;grid-template-columns:var(--c1,190px) 1fr 1fr;border:3px solid var(--ink);border-radius:16px;box-shadow:5px 5px 0 var(--ink);background:#fff;overflow:hidden}
+.cmp>div{padding:8px 12px;border-top:2px solid var(--line);font:600 13.5px/1.35 var(--body)}
+.cmp>div:nth-child(3n+2),.cmp>div:nth-child(3n+3){border-left:2px solid var(--line)}
+.cmp>.h{border-top:0;font:800 12px/1.2 var(--body);letter-spacing:.07em;text-transform:uppercase;padding:11px 12px}
+.cmp>.k{font-weight:800;color:var(--muted);font-size:12.5px}
+.cmp code{font:600 12.5px var(--mono)}
+#cmp7>div{padding:13px 14px;font-size:14.5px}
+#cmp7>.k{font-size:13px}
+#cmp7>.h{padding:13px 14px}
+/* samples: same message, two models */
+.smp{position:absolute;width:360px;height:244px;background:#fff;border:3px solid var(--ink);border-radius:16px;box-shadow:5px 5px 0 var(--ink);padding:11px 13px;display:flex;flex-direction:column;gap:7px}
+.smp>.bub{align-self:flex-end;font-size:13px;max-width:100%}
+.ans{border:2px solid var(--ink);border-radius:10px;padding:5px 9px;font:600 12px/1.35 var(--body)}
+.ans .who{display:block;font:800 10px/1.3 var(--body);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.ans code{display:block;font:600 11px/1.35 var(--mono);overflow-wrap:anywhere;color:var(--ink)}
+.ans.st{background:var(--bad-t)}
+.ans.ap{background:var(--ok-t)}
+.ans .why{color:var(--bad);font-weight:800}
+.bigbtn{position:absolute;font:700 26px/1 var(--display);color:#fff;background:var(--ok);border:3px solid var(--ink);border-radius:14px;box-shadow:4px 4px 0 var(--ink);padding:14px 22px}
+
+/* ---------- animation primitives (run while the slide has .play) ---------- */
+.play .an{animation-duration:var(--t,.6s);animation-delay:var(--d,0s);animation-fill-mode:both;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+.play .pop{animation-name:pop;animation-timing-function:cubic-bezier(.3,1.55,.5,1)}
+.play .rise{animation-name:rise}
+.play .fade{animation-name:fade}
+.play .fly{animation-name:fly}
+.play .capio{animation-name:capio;animation-timing-function:linear}
+.play .caplast{animation-name:caplast}
+.play .travel{animation-name:travel;animation-timing-function:cubic-bezier(.45,0,.35,1)}
+.play .grow{animation-name:grow;transform-origin:left center}
+.play .stamp.an{animation-name:stamp;animation-timing-function:cubic-bezier(.3,1.6,.5,1)}
+.play .draw{animation-name:draw;stroke-dasharray:var(--len);stroke-dashoffset:0}
+.play .think .bulb{animation:bulb .42s ease-in-out var(--bd,2s) 7 alternate}
+.play .writes .arm-r{animation:scribble .22s ease-in-out var(--wd,3s) 8 alternate;transform-box:fill-box;transform-origin:0 0}
+.play .press{animation:press .5s ease-in-out var(--pd,6s) 2 alternate}
+.robot .eyes{transform-box:fill-box;transform-origin:center;animation:blink 3.8s infinite}
+@keyframes pop{0%{opacity:0;transform:scale(.4)}100%{opacity:1;transform:scale(1)}}
+@keyframes rise{0%{opacity:0;transform:translateY(22px)}100%{opacity:1;transform:none}}
+@keyframes fade{0%{opacity:0}100%{opacity:1}}
+@keyframes fly{0%{opacity:0;transform:translate(var(--fx,0),var(--fy,0)) scale(var(--fs,.6)) rotate(var(--fr,0deg))}100%{opacity:1;transform:none}}
+@keyframes capio{0%{opacity:0;transform:translateY(10px)}6%{opacity:1;transform:none}94%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-6px)}}
+@keyframes caplast{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:none}}
+@keyframes travel{0%{offset-distance:0%;opacity:0}8%{opacity:1}88%{opacity:1}100%{offset-distance:100%;opacity:0}}
+@keyframes grow{0%{transform:scaleX(0)}100%{transform:scaleX(1)}}
+@keyframes stamp{0%{opacity:0;transform:scale(2.3) rotate(-18deg)}100%{opacity:1;transform:scale(1) rotate(-8deg)}}
+@keyframes draw{0%{stroke-dashoffset:var(--len)}100%{stroke-dashoffset:0}}
+@keyframes bulb{0%{fill:#fff}100%{fill:#ffd23f}}
+@keyframes scribble{0%{transform:rotate(0)}100%{transform:rotate(-14deg)}}
+@keyframes press{0%{transform:none}100%{transform:translate(3px,3px)}}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes caret{50%{opacity:0}}
+@media (prefers-reduced-motion: reduce){
+  .play .an,.play .think .bulb,.play .writes .arm-r,.play .press,.robot .eyes{animation:none!important}
+  .rm-hide{display:none!important}
+  .traveler{display:none}
+}
+
+/* ---------- title ---------- */
+.title-block{position:absolute;left:72px;top:150px;width:580px}
+.title-block .sub1{font:700 20px var(--body);color:var(--muted);margin-top:20px}
+.hint{margin-top:26px;font-size:14px;color:var(--muted)}
+kbd{font:700 12px var(--mono);border:2px solid var(--ink);border-bottom-width:3.5px;border-radius:6px;padding:1px 6px;background:#fff;color:var(--ink)}
+
+/* ---------- controls ---------- */
+#controls{position:fixed;left:0;right:0;bottom:0;height:58px;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 max(16px,env(safe-area-inset-left,0px));background:var(--paper)}
+#controls button{font:700 14px var(--body);color:var(--ink);background:#fff;border:2.5px solid var(--ink);border-radius:10px;height:38px;min-width:42px;padding:0 12px;cursor:pointer;box-shadow:2px 2px 0 var(--ink)}
+#controls button:active{transform:translate(2px,2px);box-shadow:none}
+#controls button:focus-visible{outline:3px solid var(--direct);outline-offset:2px}
+#controls button[aria-pressed="true"]{background:var(--ink);color:#fff}
+.dots{display:flex;gap:6px;margin:0 6px}
+.dots button{width:12px!important;min-width:0!important;height:12px!important;padding:0!important;border-radius:50%!important;box-shadow:none!important;border:2px solid var(--ink)!important;background:#fff}
+.dots button.cur{background:var(--ink)!important}
+#counter{font:700 13px var(--mono);color:var(--muted);min-width:56px;text-align:center}
+#progress{position:fixed;left:0;bottom:58px;height:4px;background:var(--classes);width:0}
+@media (max-width:700px){.dots{display:none}}
+/* JetBrains Mono draws <| and |> as triangles; code must read literally */
+.mono,.chip,.callcard,.outbox,.msg,.tile b,.ans code,.cmp code,.bub .row{font-variant-ligatures:none;font-feature-settings:"liga" 0,"calt" 0}
+</style>
+</head>
+<body>
+<div id="viewport"><div id="stage">
+
+<!-- 1 ─ TITLE -->
+<section class="slide" data-dur="10" aria-label="Title">
+  <div class="title-block">
+    <div class="kicker an rise" style="--d:.1s"><i style="--kc:var(--classes)"></i>feast AI · bitirme · part 3</div>
+    <h1 class="an rise" style="--d:.25s;margin-top:22px">Mustachio, on the feast app's own contract</h1>
+    <div class="sub1 an rise" style="--d:.45s">Gemma 4 E2B · LoRA · the app's 16 tools · codes and cards · LiteRT-LM</div>
+    <a class="hf an fade" data-hf style="--d:1s">🤗 mustachio-app is on Hugging Face</a>
+    <div class="hint an fade" style="--d:1.2s"><kbd>→</kbd> next &nbsp;·&nbsp; <kbd>P</kbd> play as a clip &nbsp;·&nbsp; <kbd>R</kbd> replay &nbsp;·&nbsp; <kbd>F</kbd> full screen</div>
+  </div>
+  <div class="phone an pop" style="left:690px;top:110px;--d:.3s">
+    <div class="notch"></div><div class="pbar">feast</div>
+    <div class="chat">
+      <div class="bub me an pop" style="--d:.9s"><span data-type="Yakındaki en yakın kebapçıyı Can'a gönder" data-d="1.1" data-cps="20"></span></div>
+      <div class="bub ai an pop" style="--d:6.2s"><div class="row">⚙ search_restaurants · kebap</div><div class="row">⚙ share_restaurant · R1 → F1</div><div class="rcard"><span>Güneşlibahçe Kebap → Can</span><span class="btn">Gönder</span></div>En yakın yer olan Güneşlibahçe Kebap için kartı hazırladım. Can Öztürk'e iletmek için Gönder butonuna basman yeterli.</div>
+    </div>
+  </div>
+  <div class="traveler an travel" data-char="env" style="--d:3.4s;--t:1.3s;offset-path:path('M 902 180 C 1000 140, 1070 250, 1115 350')"></div>
+  <div class="char an pop think writes" data-char="robot" data-m="1" data-c="#1baf7a" data-t="APP" style="left:1055px;top:330px;--d:.5s;--bd:4.2s;--wd:4.5s"></div>
+  <div class="chip ok an pop" style="left:700px;top:580px;--d:5s">search_restaurants{query:"kebap"}</div>
+  <div class="chip ok an pop" style="left:700px;top:626px;--d:5.6s">share_restaurant{restaurant_ref:"R1", friend_ref:"F1"}</div>
+</section>
+
+<!-- 2 ─ WHERE WE WERE -->
+<section class="slide" data-dur="11" aria-label="Where we were">
+  <div class="head"><div class="kicker an rise"><i></i>Where we were</div><h2 class="an rise" style="--d:.1s">Part 2 trained Mustachio on our own contract</h2></div>
+  <div class="char an pop" data-char="robot" data-m="1" data-c="#eb6834" style="left:64px;top:170px;--d:.4s"></div>
+  <div class="card pad an pop" style="left:214px;top:156px;width:340px;height:184px;--d:.7s"><div class="t">mustachio-e2b · part 2</div><div class="big" style="margin-top:10px;font-size:36px">98.1%</div><div class="s">of 257 held-out turns, on the 15 tools this project designed (96.9% as written, before the guard)</div></div>
+  <svg class="abs an fade" style="left:572px;top:226px;--d:2.2s" width="62" height="40" aria-hidden="true"><path d="M4 20 H50 M38 8 L54 20 L38 32" fill="none" stroke="#1d2440" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <div class="card pad an pop" style="left:650px;top:150px;width:566px;height:196px;--d:2.4s;background:var(--classes-t)"><div class="t">The feast app wrote down its own · 3 Dec 2026</div>
+    <div style="display:flex;flex-wrap:wrap;gap:9px;margin-top:12px">
+      <span class="chip st an pop" style="--d:2.8s">16 tools · 9 + 7 with memory</span><span class="chip st an pop" style="--d:3s">codes: R1 · F1 · G1 · L1</span>
+      <span class="chip st an pop" style="--d:3.2s">cards, not actions</span><span class="chip st an pop" style="--d:3.4s">a memory block</span>
+      <span class="chip st an pop" style="--d:3.6s">a keyword selector</span><span class="chip st an pop" style="--d:3.8s">3 tools · 3 sentences · 2,048 tokens</span></div></div>
+  <div class="panel an rise" style="left:64px;top:380px;width:700px;height:222px;--d:5.2s;--kw:220px" data-chart="onapp" data-d="5.6"><h3>Run on the app's contract <small>held-out suite · 76 turns · LiteRT-LM</small></h3></div>
+  <div class="note an fade" style="left:796px;top:388px;width:420px;--d:7s">Same turns, app lines, tools and validator: only the weights differ. Part 2's sentences carry over (92.1% of its replies pass the app's check, stock 72.4%); its calls miss the app's conventions: a food becomes a dish search (11 of its 30 misses), <span class="mono">cuisine</span> instead of <span class="mono">query</span>, a date nobody asked for, and twice a code of the wrong kind, rejected.</div>
+  <div class="subs"><span data-at=".4">part 2 trained Mustachio on a contract this project designed</span><span data-at="2.4">then the app wrote down the one it actually serves</span><span data-at="5.2">so the part-2 model was run on the app's own suite</span><span data-at="7">part 2's model passes 60.5%: better than stock, not what the app needs</span></div>
+</section>
+
+<!-- 3 ─ SIXTEEN TOOLS -->
+<section class="slide" data-dur="11" aria-label="Sixteen tools">
+  <div class="head"><div class="kicker an rise" style="--k:var(--classes-t)"><i style="--kc:var(--classes)"></i>What it does</div><h2 class="an rise" style="--d:.1s">Sixteen tools, named by the app</h2></div>
+  <div class="card pad an pop" style="left:64px;top:146px;width:640px;height:304px;--d:.3s"><div class="t">Always offered · 9</div><div class="tiles" id="tools9" style="grid-template-columns:repeat(3,1fr)"></div></div>
+  <div class="card pad an pop" style="left:728px;top:146px;width:488px;height:304px;--d:4.6s;background:var(--hier-t)"><div class="t">With memory on · 7 more</div><div class="tiles" id="tools7" style="grid-template-columns:repeat(2,1fr)"></div></div>
+  <div class="card pad an pop" style="left:64px;top:482px;width:270px;height:110px;--d:7.4s"><div class="t">Per message</div><div class="big" style="margin-top:8px">≤ 3 tools</div></div>
+  <div class="card pad an pop" style="left:358px;top:482px;width:270px;height:110px;--d:7.6s"><div class="t">After a result</div><div class="big" style="margin-top:8px">≤ 3 sentences</div></div>
+  <div class="card pad an pop" style="left:652px;top:482px;width:270px;height:110px;--d:7.8s"><div class="t">Context</div><div class="big" style="margin-top:8px">2,048 tokens</div></div>
+  <div class="card pad an pop" style="left:946px;top:482px;width:270px;height:110px;--d:8s"><div class="t">No orders, no bookings</div><div class="s" style="margin-top:8px">said plainly, with no tool</div></div>
+  <div class="subs"><span data-at=".4">nine tools are always there: search, menus, hours, directions, tastes</span><span data-at="3">three of them only draw a card; nothing is sent or saved</span><span data-at="4.6">with memory on, seven more read the user's own history</span><span data-at="7.4">and hard limits, written by the app</span></div>
+</section>
+
+<!-- 4 ─ CODES -->
+<section class="slide" data-dur="12" aria-label="Codes">
+  <div class="head"><div class="kicker an rise" style="--k:var(--classes-t)"><i style="--kc:var(--classes)"></i>What it reads</div><h2 class="an rise" style="--d:.1s">The app hands out codes; only those may be used</h2></div>
+  <div class="msg an pop" style="left:64px;top:146px;width:600px;--d:.3s">
+    <span class="ln an fade" style="--d:.8s">(Şu an: Perşembe 29 Ekim 2026, 20:04)</span>
+    <span class="ln an fade" style="--d:1.6s">(Hafıza: bugün 2026-10-29 Thu; geçmiş konuşmalardan)</span>
+    <span class="ln an fade" style="--d:1.8s">- alerji: yer fıstığı (2026-09-14 tarihinden beri)</span>
+    <span class="ln an fade" style="--d:2s">- sevmez: acı (2026-09-14 tarihinden beri)</span>
+    <span class="ln usr an fade" style="--d:2.8s"><span>tamam orayı Akşam Yemeği Ekibi'ne at</span></span>
+    <span class="ln code an fade" style="--d:3.8s">(Grup kodları: <span>G1</span>=Akşam Yemeği Ekibi)</span>
+    <span class="ln code an fade" style="--d:4.4s">(Orası: <span>R2</span>=Kadıköy İskender Evi)</span>
+  </div>
+  <div class="lbl an fade" style="left:684px;top:160px;--d:1s">← the clock</div>
+  <div class="lbl an fade" style="left:684px;top:210px;--d:2s">← memory on: diet and dislikes</div>
+  <div class="lbl an fade" style="left:684px;top:261px;--d:3s;color:var(--ink)">← the user typed only this</div>
+  <div class="lbl an fade" style="left:684px;top:286px;--d:4s">← the group the user named</div>
+  <div class="lbl an fade" style="left:684px;top:311px;--d:4.6s">← what "orayı" points to</div>
+  <div class="lbl an fade" style="left:64px;top:378px;--d:5.4s">the shipped model, on this held-out turn</div>
+  <div class="chip ok an pop" style="left:64px;top:402px;--d:5.6s">share_restaurant{group_ref:"G1", restaurant_ref:"R2"}</div>
+  <div class="bub ai abs an pop" style="left:64px;top:456px;width:600px;white-space:normal;--d:6.4s"><div class="rcard"><span>Kadıköy İskender Evi → Akşam Yemeği Ekibi</span><span class="btn">Gönder</span></div>Kadıköy İskender Evi kartı hazır. Akşam Yemeği Ekibi'ne iletmek için Gönder butonuna basman yeterli.</div>
+  <div class="card pad an pop" style="left:700px;top:372px;width:516px;height:214px;--d:7.6s;background:var(--bad-t)"><div class="t">The app's validator</div>
+    <div class="s" style="color:var(--ink)">A code the chat never contained is rejected. The stock model, asked "acıktım ya, çevrede ne var":</div>
+    <div class="chip no st an pop" style="display:inline-block;margin-top:10px;--d:8.4s">search_restaurants{location:"L1"}</div>
+    <div class="s">no place was named, so no L1 was ever handed out</div>
+    <div class="big" style="margin-top:10px">rejected calls · <span style="color:var(--direct)">stock 4</span> · <span style="color:var(--ok)">mustachio-app 0</span></div></div>
+  <div class="stamp an" style="left:1060px;top:452px;--d:9s;--t:.45s">rejected</div>
+  <div class="subs"><span data-at=".4">the app wraps the user's words in lines it writes</span><span data-at="2.8">the user typed one short sentence</span><span data-at="3.8">the app adds codes for what "the group" and "there" mean</span><span data-at="5.6">the model answers in those codes, and draws a card</span><span data-at="7.6">a code that was never handed out is rejected</span></div>
+</section>
+
+<!-- 5 ─ CARDS -->
+<section class="slide" data-dur="11" aria-label="Cards, not actions">
+  <div class="head"><div class="kicker an rise" style="--k:var(--classes-t)"><i style="--kc:var(--classes)"></i>What it does</div><h2 class="an rise" style="--d:.1s">Cards, not actions</h2></div>
+  <div class="phone sm an pop" style="left:64px;top:140px;width:368px;height:470px;--d:.3s"><div class="notch"></div><div class="pbar">feast</div><div class="chat">
+    <div class="bub me an pop" style="--d:.8s">Lahmacun yiyebileceğimiz bir yer bul</div>
+    <div class="bub ai an pop" style="--d:1.6s"><div class="row">⚙ search_restaurants · lahmacun</div>Sana iki yer buldum. En yakını olduğu için Lahmacun Durağı'nı öneririm. Beylikdüzü Cumhuriyet Pide de bir seçenek.</div>
+    <div class="bub me an pop" style="--d:3s">ilkini Emre'ye at</div>
+    <div class="bub ai an pop" style="--d:3.8s"><div class="row">⚙ share_restaurant · R1 → F1</div><div class="rcard"><span>Lahmacun Durağı → Emre</span><span class="btn press" style="--pd:6.2s">Gönder</span></div>Lahmacun Durağı kartı hazır. Emre Yılmaz'a iletmek için Gönder butonuna basman yeterli.</div>
+  </div></div>
+  <div class="bigbtn an pop press" style="left:482px;top:236px;--d:5.2s;--pd:6.2s">Gönder</div>
+  <div class="lbl an fade" style="left:470px;top:306px;--d:5.6s">only the user sends</div>
+  <div class="bigbtn an pop" style="left:486px;top:380px;--d:6.8s;background:var(--direct)">Kaydet</div>
+  <div class="lbl an fade" style="left:478px;top:450px;--d:7.1s">a save is a card too</div>
+  <div class="card pad an pop" style="left:720px;top:146px;width:496px;height:204px;--d:7.6s"><div class="t">Stock Gemma 4 E2B · the same two turns</div>
+    <div class="bub ai" style="margin-top:12px;max-width:100%">Lahmacun Durağı kartını Emre Yılmaz'a gönderdim.</div>
+    <div class="s">it called share_restaurant, then said the card was sent</div>
+    <div class="bub ai" style="margin-top:12px;max-width:100%">R2 restoranını kaydettim.</div>
+    <div class="s">"tamam ona gidiyorum, kaydet": no card at all, and a code in the reply</div></div>
+  <div class="stamp an" style="left:1086px;top:184px;--d:8.4s;--t:.45s">not sent</div>
+  <div class="stamp an" style="left:1086px;top:256px;--d:8.8s;--t:.45s">not saved</div>
+  <div class="card pad an pop" style="left:720px;top:376px;width:496px;height:176px;--d:9.4s;background:var(--classes-t)"><div class="t">The contract's rule</div>
+    <div class="s" style="color:var(--ink)"><span class="mono">draft_message</span> · <span class="mono">share_restaurant</span> · <span class="mono">save_restaurant</span> show a card; a reply that says it was done is replaced by the card's own sentence.</div>
+    <div class="big" style="margin-top:12px;font-size:22px">"sent" or "saved" claims · <span style="color:var(--direct)">stock 3</span> · <span style="color:var(--ok)">app 0</span></div></div>
+  <div class="subs"><span data-at=".4">drafting, sharing and saving only show a card</span><span data-at="5.2">the user presses Gönder or Kaydet, never the model</span><span data-at="7.6">the stock model said it had sent and saved</span><span data-at="9.4">on the suite the trained model never did</span></div>
+</section>
+
+<!-- 6 ─ MEMORY -->
+<section class="slide" data-dur="12" aria-label="Memory">
+  <div class="head"><div class="kicker an rise" style="--k:var(--hier-t)"><i style="--kc:var(--hier)"></i>What it does · memory on</div><h2 class="an rise" style="--d:.1s">It reads the user's history, and their diet</h2></div>
+  <div class="msg an pop" style="left:64px;top:146px;width:600px;--d:.3s">
+    <span class="ln">(Şu an: Perşembe 29 Ekim 2026, 20:00)</span>
+    <span class="ln">(Hafıza: bugün 2026-10-29 Thu; geçmiş konuşmalardan)</span>
+    <span class="ln an fade" style="--d:.9s">- alerji: yer fıstığı (2026-09-14 tarihinden beri)</span>
+    <span class="ln an fade" style="--d:1.1s">- sevmez: acı (2026-09-14 tarihinden beri)</span>
+    <span class="ln code an fade" style="--d:2.4s">- tarih: <span>'Geçen hafta' = 2026-10-19..2026-10-25</span></span>
+    <span class="ln usr an fade" style="--d:1.8s"><span>Geçen hafta nerede yedim?</span></span>
+  </div>
+  <div class="chip ok an pop" style="left:64px;top:356px;--d:3.4s">my_visits{since:"2026-10-19", until:"2026-10-25"}</div>
+  <div class="lbl an fade" style="left:64px;top:404px;--d:3.8s">the app resolves the date phrase; the model copies it into the call</div>
+  <div id="mem6"></div>
+  <div class="panel an rise" style="left:64px;top:440px;width:600px;height:172px;--d:8s;--kw:200px" data-chart="memory" data-d="8.4"><h3>Memory turns <small>14 suite turns · pass</small></h3></div>
+  <div class="card pad an pop" style="left:700px;top:476px;width:516px;height:136px;--d:9.6s;background:var(--decision-t)"><div class="t">The diet rule: don't recommend it</div>
+    <div class="s" style="color:var(--ink)">alerji: yer fıstığı · sevmez: acı → no such dish in a recommendation. Held in 20 of 22 dev sentences under a diet; the misses are on slide 15.</div></div>
+  <div class="subs"><span data-at=".4">with memory on, the app adds what it knows about the user</span><span data-at="2.4">and resolves "geçen hafta" to dates</span><span data-at="4.6">seven memory tools: visits, saves, shares, posts, friends</span><span data-at="8">stock passed 2 of 14 memory turns; the trained model all 14</span><span data-at="9.6">a dish the diet rules out must not be recommended</span></div>
+</section>
+
+<!-- 7 ─ TWO CONTRACTS -->
+<section class="slide" data-dur="11" aria-label="Two contracts">
+  <div class="head"><div class="kicker an rise"><i></i>Two contracts</div><h2 class="an rise" style="--d:.1s">Same restaurants, a different contract</h2></div>
+  <div class="cmp an rise" id="cmp7" style="left:64px;top:146px;width:1152px;--c1:180px;--d:.3s"></div>
+  <div class="subs"><span data-at=".4">part 2's contract was designed in this repository</span><span data-at="2.4">the app refers by codes and acts through cards</span><span data-at="5.4">it offers a subset of tools and sets hard limits</span><span data-at="8">a fine-tune learns one contract's words: the model was trained again</span></div>
+</section>
+
+<!-- 8 ─ A WORLD BEHIND EVERY CONVERSATION -->
+<section class="slide" data-dur="12" aria-label="A world behind every conversation">
+  <div class="head"><div class="kicker an rise" style="--k:var(--classes-t)"><i style="--kc:var(--classes)"></i>Better examples · data</div><h2 class="an rise" style="--d:.1s">A whole neighbourhood behind every conversation</h2></div>
+  <div class="panel an rise" style="left:64px;top:146px;width:640px;height:346px;--d:.3s"><h3>One training world <small>of 15,600 · rings at 0.5, 1 and 1.5 km</small></h3></div>
+  <div id="map8" class="abs" style="left:70px;top:178px"></div>
+  <div class="bub me abs an fly" style="left:740px;top:146px;--d:3.2s;--fx:40px">kanka en yakın makarna yerini bi Onur'a atsana</div>
+  <div class="lbl an fade" style="left:744px;top:186px;--d:3.4s">+ the app's line <span class="mono">(Arkadaş kodları: F1=Onur Bozkurt)</span></div>
+  <div class="chip ok an pop" style="left:740px;top:212px;--d:4.2s">search_restaurants{query:"makarna"}</div>
+  <div class="chip ok an pop" style="left:740px;top:256px;--d:5s">share_restaurant{restaurant_ref:"R1", friend_ref:"F1"}</div>
+  <div class="bub ai abs an pop" style="left:740px;top:302px;width:476px;white-space:normal;--d:5.8s">En yakını olduğu için Fener Bistro kartını hazırladım. Onur'a iletmek için Gönder butonuna basman yeterli.</div>
+  <div class="bub me abs an fly" style="left:740px;top:372px;--d:6.8s;--fx:40px">üçüncüyü kaydet kanka</div>
+  <div class="lbl an fade" style="left:948px;top:380px;--d:7s"><span class="mono">(3. sonuç: R3=İskele Bistro)</span></div>
+  <div class="chip ok an pop" style="left:740px;top:416px;--d:7.4s">save_restaurant{restaurant_ref:"R3"}</div>
+  <div class="nexts" style="top:512px;width:1152px">
+    <span class="chip an pop" style="--d:8.2s">calls run against the world: results agree</span><span class="chip an pop" style="--d:8.4s">"ikincisi", "orası" → the app's lines</span>
+    <span class="chip an pop" style="--d:8.6s">up to 3 tools in one message</span><span class="chip an pop" style="--d:8.8s">the memory resolves "geçen hafta"</span></div>
+  <div class="lbl an fade" style="left:64px;top:580px;--d:9.6s"><b data-count="14509" data-d="9.6" data-t="1">14509</b> conversations · <b data-count="61886" data-d="9.8" data-t="1">61886</b> supervised messages · <b data-count="30611" data-d="10" data-t="1">30611</b> calls · all 16 tools</div>
+  <div class="lbl an fade" style="left:64px;top:612px;--d:10.2s;color:var(--faint)">part 2: 16,000 conversations · 40,512 targets · a result invented per call, with nothing it had to agree with</div>
+  <div class="subs"><span data-at=".4">every conversation lives in its own simulated neighbourhood</span><span data-at="3.2">the calls are run against it, so the results agree</span><span data-at="6.8">"the third one" is a code the app hands out, R3</span><span data-at="8.2">menus, hours, distances, friends: all consistent</span></div>
+</section>
+
+<!-- 9 ─ THE TEACHER -->
+<section class="slide" data-dur="12" aria-label="The teacher">
+  <div class="head"><div class="kicker an rise" style="--k:var(--hier-t)"><i style="--kc:var(--hier)"></i>Better examples · wording</div><h2 class="an rise" style="--d:.1s">A 31B teacher writes the Turkish; code decides</h2></div>
+  <div class="char an pop writes" data-char="robot" data-c="#6250d6" data-t="31B" data-s=".72" style="left:64px;top:156px;--d:.3s;--wd:1s"></div>
+  <div class="lbl an fade" style="left:56px;top:282px;--d:.6s;white-space:normal;width:120px;text-align:center">Gemma 4 31B<br>vLLM · 2 × RTX 5090</div>
+  <div id="rows9"></div>
+  <div class="panel an rise" style="left:64px;top:452px;width:540px;height:176px;--d:6.4s"><h3>Who is typing <small>share of the rewrites asked for</small></h3><div id="reg9" style="display:grid;grid-template-columns:1fr 1fr;column-gap:24px;margin-top:10px"></div></div>
+  <div class="panel an rise" style="left:628px;top:452px;width:588px;height:176px;--d:8.2s;--kw:290px" data-chart="refused" data-d="8.6"><h3>Refused <small>5,990 of 27,177 rewrites</small></h3></div>
+  <div class="subs"><span data-at=".4">the template sentence is right but stiff</span><span data-at="1.2">a 31B model rewrites it in one of six registers</span><span data-at="6.4">casual, Turkish-English, clean, ASCII, rambling, terse</span><span data-at="8.2">a rewrite that lost or added an argument is refused</span></div>
+</section>
+
+<!-- 10 ─ LoRA OR FREEZING -->
+<section class="slide" data-dur="13" aria-label="LoRA or freezing">
+  <div class="head"><div class="kicker an rise" style="--k:var(--active-t)"><i style="--kc:var(--active)"></i>Training</div><h2 class="an rise" style="--d:.1s">LoRA or freezing: both trained, one shipped</h2></div>
+  <div class="lbl an fade" style="left:64px;top:144px;--d:.3s">LoRA · <b>rank 16</b> on every projection</div>
+  <div id="stackL" class="abs" style="left:64px;top:178px"></div>
+  <div class="lbl an fade" style="left:352px;top:144px;--d:2.6s">Freeze · <b>layers 25–34</b> in full</div>
+  <div id="stackF" class="abs" style="left:352px;top:178px"></div>
+  <div class="tag an pop" style="left:392px;top:338px;--d:4s;background:var(--direct-t)">❄ layers 0–24 · bit-identical</div>
+  <div class="lbl an fade" style="left:64px;top:470px;--d:1.6s">layer 0 at the bottom · 35 layers</div>
+  <div class="chip an pop" style="left:64px;top:508px;--d:5.4s;font-size:14px">merged before export: W′ = W + (α/r)·B·A · same shape, 0 extra parameters</div>
+  <div class="cmp an rise" id="cmp10" style="left:652px;top:144px;width:564px;--c1:186px;--d:6.4s"></div>
+  <div class="note an fade" style="left:64px;top:560px;width:560px;--d:11s">Freezing kept 25 of 35 layers exact and still lost more to int4: its 10 trained layers moved in full rank. Chosen on dev, as the quantisation recipe was.</div>
+  <div class="subs"><span data-at=".4">LoRA trains thin matrices beside every projection</span><span data-at="2.6">freezing trains the top ten layers in full, keeps the rest</span><span data-at="5.4">merged, LoRA adds nothing to the phone</span><span data-at="6.4">same data, same order, one epoch each</span><span data-at="9.4">int4 export: freezing lost 6 answers, LoRA 2</span><span data-at="11">LoRA ships</span></div>
+</section>
+
+<!-- 11 ─ RESULTS -->
+<section class="slide" data-dur="10" aria-label="Results">
+  <div class="head"><div class="kicker an rise" style="--k:var(--classes-t)"><i style="--kc:var(--classes)"></i>Results · the bundle that ships</div><h2 class="an rise" style="--d:.1s">Stock 40.8% → mustachio-app 93.4%</h2></div>
+  <div class="panel an rise" style="left:64px;top:146px;width:566px;height:236px;--d:.3s;--kw:190px" data-chart="suite"><h3>App suite <small>76 held-out turns</small></h3></div>
+  <div class="panel an rise" style="left:650px;top:146px;width:566px;height:236px;--d:.45s;--kw:190px" data-chart="dev"><h3>Dev <small>100 unseen conversations · 380 targets</small></h3></div>
+  <div class="panel an rise" style="left:64px;top:396px;width:566px;height:246px;--d:.6s" data-chart="groups"><h3>By group <small>suite turns · stock → app</small></h3></div>
+  <div class="panel an rise" style="left:650px;top:396px;width:566px;height:246px;--d:.75s" data-chart="probs"><h3>Counted problems <small>stock → app</small></h3></div>
+  <div class="lbl" style="left:64px;top:654px;font-weight:600;color:var(--faint)">LiteRT-LM on CPU · greedy · same prompt, tools and app lines for both · stock = Google's Gemma 4 E2B bundle, text only · the int4 bundle, vocabulary-trimmed</div>
+</section>
+
+<!-- 12 ─ THE PREVIOUS MODEL -->
+<section class="slide" data-dur="12" aria-label="Compared with part 2">
+  <div class="head"><div class="kicker an rise" style="--k:var(--active-t)"><i style="--kc:var(--active)"></i>Compared with part 2</div><h2 class="an rise" style="--d:.1s">mustachio-app and mustachio-e2b</h2></div>
+  <div class="panel an rise" style="left:64px;top:146px;width:520px;height:286px;--d:.3s;--kw:170px" data-chart="vsprev" data-d=".8"><h3>On the app's contract <small>the same test for all three</small></h3></div>
+  <div class="note an fade" style="left:64px;top:452px;width:520px;--d:4.2s">Same runtime, messages and validator for all three bundles: only the weights differ. Part 2's model writes the sentences well; its calls miss the app's conventions: it searches dishes where the app wants restaurants, and picks other arguments than the app's.</div>
+  <div class="cmp an rise" id="cmp12" style="left:612px;top:146px;width:604px;--c1:136px;--d:4.8s"></div>
+  <div class="lbl an fade" style="left:612px;top:496px;--d:9s;white-space:normal;width:604px;font-weight:600">Their own-suite scores do not compare: different contracts, different suites, and the app's also scores the reply.</div>
+  <div class="subs"><span data-at=".4">the like-for-like test: three models, the app's own suite</span><span data-at="4.8">what changed between the two fine-tunes</span><span data-at="9">same base, same LoRA rank, same int4 recipe and bundle size</span></div>
+</section>
+
+<!-- 13 ─ SAMPLES: SAME MESSAGE -->
+<section class="slide" data-dur="13" aria-label="Samples: the same message">
+  <div class="head"><div class="kicker an rise" style="--k:var(--active2-t)"><i style="--kc:var(--active2)"></i>Samples</div><h2 class="an rise" style="--d:.1s">The same message, two models</h2></div>
+  <div class="lbl an fade" style="left:660px;top:96px;--d:.4s">held-out suite turns · real output · stock Gemma 4 E2B vs mustachio-app</div>
+  <div id="smp13"></div>
+  <div class="subs"><span data-at=".4">a code it was never given; a card it said it sent</span><span data-at="3.4">an order feast cannot take; a history it did not look up</span><span data-at="6.2">a friend who is not there; a limit it dropped</span></div>
+</section>
+
+<!-- 14 ─ SAMPLES: A CHAT -->
+<section class="slide" data-dur="15" aria-label="Samples: a chat">
+  <div class="head"><div class="kicker an rise" style="--k:var(--active2-t)"><i style="--kc:var(--active2)"></i>Samples</div><h2 class="an rise" style="--d:.1s">A chat with mustachio-app</h2></div>
+  <div class="lbl an fade" style="left:560px;top:96px;--d:.4s">real output of the shipped bundle on the held-out suite · Kadıköy, Thursday 20:00</div>
+  <div class="phone xs an pop" style="left:64px;top:130px;width:368px;height:500px;--d:.3s"><div class="notch"></div><div class="pbar">feast</div><div class="chat">
+    <div class="bub me an pop" style="--d:.8s">yakınlarda döner yiyebileceğim bir yer var mı</div>
+    <div class="bub ai an pop" style="--d:1.5s"><div class="row">⚙ search_restaurants · döner</div>Kadıköy İskender Evi, Dönerci Hasan Usta ve Bereket Döner seni bekliyor. En yakını olduğu için Kadıköy İskender Evi'ni öneririm. Dönerci Hasan Usta ise hem yakın hem de ucuz.</div>
+    <div class="bub me an pop" style="--d:2.6s">ikincisinin menüsüne bakalım</div>
+    <div class="bub ai an pop" style="--d:3.2s"><div class="row">⚙ get_menu · R2</div>Dönerci Hasan Usta menüsünde İskender 310 TL, Et Döner Dürüm 230 TL ve Tavuk Döner Dürüm 170 TL. Yanına 40 TL'ye Ayran veya 80 TL'ye Patates Kızartması ekleyebilirsin. Afiyet olsun.</div>
+    <div class="bub me an pop" style="--d:4.2s">oraya yürüyerek kaç dk</div>
+    <div class="bub ai an pop" style="--d:4.7s"><div class="row">⚙ get_directions · R2</div>Dönerci Hasan Usta yürüyerek sadece 7 dakika uzaklıkta. Yaklaşık 0.6 kilometre yürümen yeterli. Şimdiden afiyet olsun.</div>
+  </div></div>
+  <div class="phone xs an pop" style="left:456px;top:130px;width:368px;height:500px;--d:.45s"><div class="notch"></div><div class="pbar">feast</div><div class="chat">
+    <div class="bub me an pop" style="--d:5.6s">kaydettiğim restoranları göster</div>
+    <div class="bub ai an pop" style="--d:6.2s"><div class="row">⚙ search_saved · restaurant</div>Kaydettiğin üç mekan var. Cihangir Bistro, Rıhtım Balıkçısı ve Moda Vegan Mutfak listende duruyor. Hangisine gitmek istersin?</div>
+    <div class="bub me an pop" style="--d:7s">Cihangir Bistro'ya kaydettiğim yemek neydi</div>
+    <div class="bub ai an pop" style="--d:7.6s"><div class="row">⚙ search_saved · dish · Cihangir Bistro</div>Cihangir Bistro için Trüflü Makarna'yı kaydetmişsin. Afiyet olsun.</div>
+    <div class="sep an fade" style="--d:8.2s">another conversation</div>
+    <div class="bub me an pop" style="--d:8.4s">bu ay kaç farklı yerde yemişim</div>
+    <div class="bub ai an pop" style="--d:9s"><div class="row">⚙ my_visits · since 2026-10-01</div>Bu ay Mersin Tantuni ve Moda Mantı Atölyesi olmak üzere iki farklı yerde yemişsin. Toplamda iki ziyaretin görünüyor. Afiyet olsun.</div>
+  </div></div>
+  <div class="phone xs an pop" style="left:848px;top:130px;width:368px;height:500px;--d:.6s"><div class="notch"></div><div class="pbar">feast</div><div class="chat">
+    <div class="bub me an pop" style="--d:10s">akşam yemeği için bi yer arıyorum, kebap olsun</div>
+    <div class="bub ai an pop" style="--d:10.6s"><div class="row">⚙ search_restaurants · kebap</div>Sana Güneşlibahçe Kebap ve Kadıköy İskender Evi'ni öneririm. İkisi de şu an açık ve sana çok yakınlar. Afiyet olsun.</div>
+    <div class="bub me an pop" style="--d:11.4s">ikincisi hakkında ne yazmışlar</div>
+    <div class="bub ai an pop" style="--d:12s"><div class="row">⚙ search_posts · R2</div>Kadıköy İskender Evi için tek bir yorum var. Gurmeali, tereyağının bol olduğunu ve porsiyonun doyurucu olduğunu söylemiş.</div>
+    <div class="bub me an pop" style="--d:12.8s">tamam orayı Akşam Yemeği Ekibi'ne at</div>
+    <div class="bub ai an pop" style="--d:13.4s"><div class="row">⚙ share_restaurant · R2 → G1</div><div class="rcard"><span>Kadıköy İskender Evi → grup</span><span class="btn">Gönder</span></div>Kadıköy İskender Evi kartı hazır. Akşam Yemeği Ekibi'ne iletmek için Gönder butonuna basman yeterli.</div>
+  </div></div>
+  <div class="subs"><span data-at=".4">a search, then "the second one", then "there"</span><span data-at="5.6">memory on: saves and visits</span><span data-at="10">a session that ends with a card for the group</span></div>
+</section>
+
+<!-- 15 ─ WHAT IT STILL GETS WRONG -->
+<section class="slide" data-dur="12" aria-label="What it still gets wrong">
+  <div class="head"><div class="kicker an rise" style="--k:var(--bad-t)"><i style="--kc:var(--bad)"></i>Honest misses</div><h2 class="an rise" style="--d:.1s">5 of 76 suite turns, and one finding</h2></div>
+  <div id="rows15"></div>
+  <div class="card pad an pop" style="left:64px;top:436px;width:560px;height:176px;--d:6.4s;background:var(--decision-t)"><div class="t">The diet on a menu</div>
+    <div class="s" style="color:var(--ink)">Asked for a menu, it lists the whole menu, ruled-out dish included. The app's reply check catches each one. Dropping ruled-out dishes from <span class="mono">get_menu</span>'s result before the model sees it needs no retraining.</div>
+    <div class="s">dev: held in 20 of 22 sentences under a diet</div></div>
+  <div class="card pad an pop" style="left:656px;top:436px;width:560px;height:176px;--d:8.4s;background:var(--bad-t)"><div class="t">The keyword selector decides what can be called</div>
+    <div class="s" style="color:var(--ink)">With memory on, the app offers a subset of tools. Ours offered the needed one on 17 of 25 memory turns: "geçen hafta nereye gitmiştim" got no <span class="mono">my_visits</span>, and the model said its memory was off. Widened: 25 of 25, written after seeing the misses, so not held out.</div>
+    <div class="s">the app's own Dart rules should be checked on these sentences</div></div>
+  <div class="subs"><span data-at=".4">two menus that list a dish the user is allergic to</span><span data-at="2.8">a dish read as a place, a place read as a dish, one extra argument</span><span data-at="6.4">the diet can be fixed in the app, without training</span><span data-at="8.4">a tool the selector leaves out cannot be called by any model</span></div>
+</section>
+
+<!-- 16 ─ FOR FEAST MOBILE -->
+<section class="slide" data-dur="9" aria-label="For feast mobile">
+  <div class="head"><div class="kicker an rise"><i style="--kc:var(--classes)"></i>For feast mobile</div><h2 class="an rise" style="--d:.1s">What it costs, what comes next</h2></div>
+  <div class="take an pop" style="left:64px;top:150px;--d:.4s;--c:var(--direct)"><div class="badge"></div><div class="who">Size</div><h3>2.37 GB, like part 2</h3>
+    <div class="nums"><div><b>2,862 → 2,372 MB</b><span>vocabulary trim, no training</span></div><div><b style="color:var(--ok)">456 / 456</b><span>answers unchanged</span></div></div></div>
+  <div class="take an pop" style="left:656px;top:150px;--d:.7s;--c:var(--decision)"><div class="badge"></div><div class="who">Speed</div><h3>Same graph as part 2</h3>
+    <div class="nums"><div><b>~10</b><span>tok/s, part 2, 4 desktop cores</span></div><div><b>11.2 s</b><span>median suite turn, tools included, 8 cores</span></div></div></div>
+  <div class="take an pop" style="left:64px;top:330px;--d:1s;--c:var(--classes)"><div class="badge"></div><div class="who">Prompt</div><h3>Shorter with memory off</h3>
+    <div class="nums"><div><b>995</b><span>tokens, memory off</span></div><div><b>1,745</b><span>memory on, all 16 tools</span></div><div><b style="color:var(--faint)">1,454</b><span>part 2</span></div></div></div>
+  <div class="take an pop" style="left:656px;top:330px;--d:1.3s;--c:var(--hier)"><div class="badge"></div><div class="who">Looped transformers</div><h3>Considered, not adopted</h3>
+    <div class="nums"><div><b style="color:var(--bad)">2.5–4.5×</b><span>weight reads per token</span></div><div><b>26–52 B</b><span>tokens to retrofit (here 20 M)</span></div></div></div>
+  <div class="nexts"><span class="lbl" style="position:static;font-size:15px">Next</span>
+    <span class="chip an pop" style="--d:1.8s">check the app's selector rules</span><span class="chip an pop" style="--d:1.95s">drop ruled-out dishes from get_menu</span>
+    <span class="chip an pop" style="--d:2.1s">train the one retry</span><span class="chip an pop" style="--d:2.25s">Google's bundle + the LoRA, for speed</span><span class="chip an pop" style="--d:2.4s">run it on a phone</span></div>
+  <a class="hf an fade" data-hf style="position:absolute;left:64px;top:578px;margin:0;--d:2.8s">🤗 mustachio-app is on Hugging Face</a>
+</section>
+
+</div></div>
+
+<div id="progress"></div>
+<nav id="controls" aria-label="Slide controls">
+  <button id="prev" aria-label="Previous slide">◀</button>
+  <div class="dots" id="dots"></div>
+  <button id="next" aria-label="Next slide">▶</button>
+  <span id="counter" aria-live="polite">1 / 16</span>
+  <button id="replay" aria-label="Replay this slide's animation">↻ Replay</button>
+  <button id="auto" aria-pressed="false" aria-label="Play as a clip">▶ Play clip</button>
+  <button id="full" aria-label="Full screen">⛶</button>
+</nav>
+
+<script>
+(() => {
+  const HF_URL = "https://huggingface.co/osman-yahya/mustachio-app";
+  // the part-2 bundle run on the app's suite and dev split (runs/eval/app-e2b-on-app-*.json)
+  const E2B = {suite: 60.5, dev: 77.6};
+
+  const INK = "#1d2440";
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const el = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const pct = (v) => (v === 100 || v === 0 ? String(v) : v.toFixed(1)) + "%";
+
+  document.querySelectorAll("[data-hf]").forEach(a => { a.href = HF_URL; a.target = "_blank"; a.rel = "noopener"; });
+
+  // ---------- characters ----------
+  const CHAR = {
+    // o.m draws the mustache instead of the mouth: a fine-tuned model
+    robot: (o) => `<svg class="robot" viewBox="0 0 130 165" width="${130 * o.s}" height="${165 * o.s}" aria-hidden="true">
+      <line x1="65" y1="20" x2="65" y2="36" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>
+      <circle class="bulb" cx="65" cy="14" r="8" fill="#fff" stroke="${INK}" stroke-width="3"/>
+      <rect x="17" y="36" width="96" height="70" rx="24" fill="#fff" stroke="${INK}" stroke-width="4"/>
+      <rect x="29" y="48" width="72" height="46" rx="15" fill="${INK}"/>
+      <g class="eyes"><ellipse cx="51" cy="64" rx="6" ry="8" fill="#8fe3ff"/><ellipse cx="79" cy="64" rx="6" ry="8" fill="#8fe3ff"/></g>
+      ${o.m ? `<path d="M65 80 C59 73 47 75 41 86 C49 83 58 88 65 83 C72 88 81 83 89 86 C83 75 71 73 65 80 Z" fill="#fff"/>`
+            : `<path d="M56 83 q9 6 18 0" stroke="#8fe3ff" stroke-width="3" fill="none" stroke-linecap="round"/>`}
+      <path class="arm-l" d="M33 122 q-20 2 -22 22" stroke="${INK}" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <path class="arm-r" d="M97 122 q20 2 22 22" stroke="${INK}" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <rect x="33" y="110" width="64" height="48" rx="16" fill="${o.c}" stroke="${INK}" stroke-width="4"/>
+      <text x="65" y="140" text-anchor="middle" fill="#fff" font-family="Fredoka,Segoe UI,sans-serif" font-weight="700" font-size="17">${o.t}</text></svg>`,
+    env: () => `<svg viewBox="0 0 46 32" width="46" height="32" aria-hidden="true"><rect x="2" y="2" width="42" height="28" rx="5" fill="#fff" stroke="${INK}" stroke-width="3"/><path d="M4 5 L23 19 L42 5" fill="none" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/></svg>`,
+  };
+  document.querySelectorAll("[data-char]").forEach(n => {
+    const d = n.dataset;
+    n.insertAdjacentHTML("afterbegin", CHAR[d.char]({c: d.c || "#2a78d6", s: +(d.s || 1), m: d.m === "1", t: d.t || "E2B"}));
+  });
+
+  // ---------- slide 3: the contract's tools (feast_ai/agent/contract.py) ----------
+  const T9 = [["search_restaurants", "restaurants near you or a named place"], ["search_dishes", "a dish on nearby menus"], ["get_menu", "a restaurant's menu"],
+    ["get_restaurant_info", "hours, address, phone, campaigns"], ["get_directions", "walking time"], ["get_user_preferences", "cuisines, price, diet, allergies"],
+    ["draft_message", "a message · does not send", 1], ["share_restaurant", "a restaurant · does not send", 1], ["save_restaurant", "a save · does not save", 1]];
+  const T7 = [["my_visits", "where the user ate, and when"], ["my_recommendations", "what Mustachio recommended before"], ["search_saved", "saved restaurants and dishes"],
+    ["search_posts", "what people posted about a place"], ["search_shared_items", "what was sent in chats"], ["search_campaigns", "campaigns nearby"], ["friend_visits", "where friends went"]];
+  const tiles = (box, list, d0, step) => list.forEach(([n, s, card], i) => box.appendChild(el(
+    `<div class="tile an pop${card ? " cardonly" : ""}" style="--d:${(d0 + i * step + (card ? 2.4 - 6 * step : 0)).toFixed(2)}s"><b>${n}</b><span>${s}</span></div>`)));
+  tiles($("tools9"), T9, .6, .18);
+  tiles($("tools7"), T7, 5, .2);
+
+  // ---------- slide 6: memory turns of the suite, as the shipped bundle called ----------
+  const MEM = [["bu ay kaç farklı yerde yemişim", 'my_visits{since:"2026-10-01"}'], ["daha önce bana neler önermiştin", "my_recommendations{}"],
+    ["Emre bana ne göndermişti", 'search_shared_items{direction:"received", friend_ref:"F1"}'], ["arkadaşlarımdan kebap yiyen olmuş mu", 'friend_visits{query:"kebap"}'],
+    ["Hangi mutfakları sevdiğimi biliyor musun?", "get_user_preferences{}"]];
+  MEM.forEach(([u, c], i) => {
+    const y = 146 + i * 64, d = 4.6 + i * .6;
+    $("mem6").appendChild(el(`<div class="bub me abs an fly" style="left:700px;top:${y}px;--d:${d}s;--fx:30px"></div>`)).textContent = u;
+    $("mem6").appendChild(el(`<div class="chip ok an pop" style="left:700px;top:${y + 32}px;--d:${(d + .3).toFixed(1)}s;font-size:12px;padding:5px 9px;box-shadow:2px 2px 0 ${INK}"></div>`)).textContent = c;
+  });
+
+  // ---------- comparison tables ----------
+  const cmp = (id, heads, rows, d0, step) => {
+    const [h1, c1, h2, c2] = heads;
+    let h = `<div class="h"></div><div class="h" style="background:${c1}">${h1}</div><div class="h" style="background:${c2}">${h2}</div>`;
+    rows.forEach(([k, a, b], i) => {
+      const d = (d0 + i * step).toFixed(2), d2 = (d0 + i * step + .15).toFixed(2);
+      h += `<div class="k an fade" style="--d:${d}s">${k}</div><div class="an fade" style="--d:${d}s">${a}</div><div class="an fade" style="--d:${d2}s">${b}</div>`;
+    });
+    $(id).innerHTML = h;
+  };
+  cmp("cmp7", ["mustachio-e2b · part 2", "var(--active-t)", "mustachio-app · the app's contract", "var(--classes-t)"], [
+    ["Tools", "15, designed in this project", "<b>16</b>, named by the app: 9 always, 7 more with memory on"],
+    ["A place, a friend", "an id from a result: <code>r_12</code>", "a <b>code</b> from a result or a line the app adds: <code>R1 F1 G1 L1</code>"],
+    ["Sending", "proposed, sent after \"evet\"", "a <b>card</b>: the user presses Gönder or Kaydet"],
+    ["The user's message", "a <code>[ctx]</code> line", "<code>(Şu an: …)</code>, <code>(Hafıza: …)</code>, code lines"],
+    ["Tools offered", "all 15, every time", "a keyword-chosen subset when memory is on"],
+    ["Limits", "—", "3 tools a message · 3 sentences · 2,048 tokens"],
+    ["Static prompt", "1,454 tokens", "995 (memory off) · 1,745 (memory on)"],
+    ["After the model", "a guard that repairs calls", "the app's validator: reject, one retry, nothing repaired"],
+  ], .8, .9);
+  cmp("cmp10", ["LoRA · ships", "var(--active-t)", "Freeze", "var(--direct-t)"], [
+    ["Trained numbers", "24.2 M", "649.7 M"],
+    ["Unchanged, bit for bit", "nothing, once merged", "embeddings, per-layer table, layers 0–24"],
+    ["One epoch, one RTX 5090", "65.3 min", "43.8 min"],
+    ["Dev loss (0.930 before)", "0.143", "0.170"],
+    ["int4 export · 380 dev answers", "<b style=\"color:var(--bad)\">2 lost</b> · <b style=\"color:var(--ok)\">2 gained</b>", "<b style=\"color:var(--bad)\">6 lost</b> · <b style=\"color:var(--ok)\">1 gained</b>"],
+    ["The bundle on dev", "<b style=\"color:var(--ok)\">98.9%</b>", "97.6%"],
+  ], 6.8, .6);
+  cmp("cmp12", ["mustachio-e2b", "var(--active-t)", "mustachio-app", "var(--classes-t)"], [
+    ["Contract", "ours · 15 tools", "the app's · 16 tools"],
+    ["Own held-out suite", "98.1% of 257 turns · calls only, guarded", "93.4% of 76 turns · call and reply, nothing repaired"],
+    ["Training data", "16,000 conversations from templates · 40,512 targets", "14,509 conversations in simulated worlds · 61,886 targets"],
+    ["Fine-tune", "LoRA r16 · 4,774 steps · 34.6 min", "LoRA r16 · 12,431 steps · 65.3 min"],
+    ["Bundle", "2.37 GB trimmed", "2.37 GB trimmed"],
+    ["Hugging Face", "osman-yahya/mustachio-e2b", "osman-yahya/mustachio-app"],
+  ], 5.2, .5);
+
+  // ---------- slide 8: one training world (data/app train.jsonl, app-000001) ----------
+  {
+    const K = 96, cx = 196, cy = 152;   // 96 px per km around the user
+    const P = (km, deg) => [cx + km * K * Math.cos(deg * Math.PI / 180), cy - km * K * Math.sin(deg * Math.PI / 180)];
+    const HIT = [["R1", "Fener Bistro", .1, 35], ["R2", "Maltepe Trattoria", 1.0, 200], ["R3", "İskele Bistro", 1.2, 300], ["R4", "Zeytin Makarna Evi", 1.3, 62], ["R5", "Gamze Makarna Evi", 1.3, 142]];
+    let s = `<svg width="628" height="306" aria-hidden="true">`;
+    [.5, 1, 1.5].forEach((r, i) => s += `<circle class="an fade" style="--d:${(.5 + i * .15).toFixed(2)}s" cx="${cx}" cy="${cy}" r="${r * K}" fill="none" stroke="#c9cfdf" stroke-width="2" stroke-dasharray="5 6"/>
+`);
+    // the other 29 restaurants of the world (not makarna): positions are drawn, not data
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 29; i++) { const [x, y] = P(.25 + rnd() * 1.1, rnd() * 360);
+      s += `<circle class="an pop" style="--d:${(.9 + i * .03).toFixed(2)}s;transform-box:fill-box;transform-origin:center" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="#eef1f7" stroke="${INK}" stroke-width="1.5"/>`; }
+    s += `<circle class="an pop" style="--d:.6s;transform-box:fill-box;transform-origin:center" cx="${cx}" cy="${cy}" r="9" fill="${INK}"/>`;
+    HIT.forEach(([ref, name, km, deg, side], i) => { const [x, y] = P(km, deg), d = (1.9 + i * .22).toFixed(2), right = side !== "l";
+      s += `<circle class="an pop" style="--d:${d}s;transform-box:fill-box;transform-origin:center" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="8" fill="#eb6834" stroke="${INK}" stroke-width="2.5"/>
+        <text class="an fade" style="--d:${d}s" x="${(x + (right ? 12 : -12)).toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="${right ? "start" : "end"}" font-family="Nunito,sans-serif" font-weight="800" font-size="12" fill="${INK}">${ref} · ${name} · ${km} km</text>`; });
+    $("map8").innerHTML = s + `</svg>`;
+    const side = [["Salı 8 Eylül 2026, 19:30", 1.2], ["F1 = Onur Bozkurt", 1.4], ["alerji: yer fıstığı", 1.6], ["34 restaurants", 2.6], ["menus · hours · posts", 2.75], ["friends · saves · visits", 2.9]];
+    side.forEach(([t, d], i) => $("map8").appendChild(el(`<span class="tag an pop" style="left:440px;top:${64 + i * 40}px;--d:${d}s;background:${i < 3 ? "var(--decision-t)" : "#fff"};text-transform:none;letter-spacing:0;font-size:12px"></span>`)).textContent = t);
+  }
+
+  // ---------- slide 9: template → teacher rewrite (data/app jobs.jsonl → teacher-0.jsonl, all kept) ----------
+  const RW = [
+    ["casual", "130 lirayı geçmesin acılı ezme nerede var?", "kanka yakınlarda 130 tl'ye kadar acılı ezme olan bi yer var mı ya", "var(--direct-t)"],
+    ["hybrid", "Sahil Waffle Evi şimdi açık mı?", "Sahil Waffle Evi'nin opening hours'larını check edebilir misin?", "var(--active-t)"],
+    ["clean", "Bir börekçi var mı?", "Yakınlarda börek yapan restoranlar var mı?", "var(--classes-t)"],
+    ["ASCII", "Hatice'ye yaz: Doğum günün için bir yer bakıyorum", "haticeye yaz dogum gunun icin bir yer bakiyorum", "var(--decision-t)"],
+    ["rambling", "Oraya yürümek ne kadar sürer?", "İşten çıktım ve gerçekten çok acıktım, oraya yürümem ne kadar sürer?", "var(--active2-t)"],
+    ["terse", "Kuzey Çiğ Köfte Durağı'nın menüsünü göster", "Kuzey Çiğ Köfte Durağı menü", "var(--hier-t)"],
+  ];
+  RW.forEach(([reg, tpl, out, c], i) => {
+    const d = 1.2 + i * .75;
+    const row = el(`<div class="srow" style="left:196px;top:${150 + i * 50}px;width:1020px;gap:10px">
+      <span class="tag an pop" style="--d:${d}s;background:${c};min-width:100px">${reg}</span>
+      <span class="tpl an fade" style="--d:${d}s;flex:none;width:330px;font:600 13px/1.3 var(--body);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span>
+      <span class="an fade" style="--d:${(d + .25).toFixed(2)}s;font:800 16px var(--body);color:var(--faint)">→</span>
+      <span class="bub an fly" style="--d:${(d + .3).toFixed(2)}s;--fx:-30px;max-width:540px"></span></div>`);
+    row.querySelector(".tpl").textContent = tpl; row.querySelector(".bub").textContent = out;
+    $("rows9").appendChild(row);
+  });
+  const REG = [["casual", 30, "var(--direct)"], ["hybrid", 20, "var(--active)"], ["clean", 18, "var(--classes)"], ["ASCII", 12, "var(--decision)"], ["rambling", 10, "var(--active2)"], ["terse", 10, "var(--hier)"]];
+  [0, 3, 1, 4, 2, 5].forEach((j, i) => { const [k, v, c] = REG[j];
+    $("reg9").insertAdjacentHTML("beforeend", `<div class="hb"><span class="k">${k}</span><span class="bt"><i class="an grow" style="--w:${v / 30 * 100}%;--c:${c};--d:${(6.8 + i * .1).toFixed(1)}s;--t:.8s"></i></span><span class="v">${v}%</span></div>`); });
+
+  // ---------- slide 10: the 35 decoder layers, layer 0 at the bottom ----------
+  const stack = (kind, d0) => {
+    let s = `<svg width="268" height="284" aria-hidden="true">`;
+    for (let i = 0; i < 35; i++) {
+      const y = (34 - i) * 8 + 2, d = (d0 + i * .03).toFixed(2);
+      const trained = kind === "freeze" && i >= 25;
+      s += `<rect class="an fade" style="--d:${d}s;--t:.3s" x="0" y="${y}" width="268" height="5.5" rx="2.5" fill="${trained ? "#eb6834" : kind === "freeze" ? "#e9ecf3" : "#dcebfb"}" stroke="${INK}" stroke-width="1"/>`;
+      // LoRA: q, o and gate/up/down on every layer; k and v only on the first 15 (the rest reuse their keys and values)
+      if (kind === "lora") (i < 15 ? [14, 50, 86, 122, 170, 206, 242] : [14, 122, 170, 206, 242]).forEach(x =>
+        s += `<rect class="an pop" style="--d:${(+d + .5).toFixed(2)}s;--t:.3s;transform-box:fill-box;transform-origin:center" x="${x}" y="${y - 1}" width="13" height="7.5" rx="2" fill="#eb6834" stroke="${INK}" stroke-width="1"/>`);
+    }
+    return s + `</svg>`;
+  };
+  $("stackL").innerHTML = stack("lora", .5);
+  $("stackF").innerHTML = stack("freeze", 2.8);
+
+  // ---------- charts ----------
+  const bar = (name, col, v, text, d, color) =>
+    `<div class="rrow"><span class="k"><i style="background:${col}"></i>${name}</span><span class="bt"><i class="an grow" style="--w:${Math.max(v, v ? 1.5 : 0)}%;--c:${col};--d:${d.toFixed(2)}s;--t:.9s"></i></span><span class="v"${color ? ` style="color:${color}"` : ""}>${text}</span></div>`;
+  const pair = (name, a, b, d) =>
+    `<div class="prow"><span class="k">${name}</span>
+      <span class="bt"><i class="an grow" style="--w:${a}%;--c:var(--direct);--d:${d.toFixed(2)}s;--t:.9s"></i></span><span class="v" style="color:var(--direct)">${pct(a)}</span>
+      <span class="bt"><i class="an grow" style="--w:${b}%;--c:var(--classes);--d:${(d + .15).toFixed(2)}s;--t:.9s"></i></span><span class="v" style="color:var(--ok)">${pct(b)}</span></div>`;
+  const legend = `<div class="legend"><span><i style="background:var(--direct)"></i>stock Gemma 4 E2B</span><span><i style="background:var(--classes)"></i>mustachio-app</span></div>`;
+  const dumb = (name, a, b, d) => {
+    const X = v => 8 + v / 100 * 264;
+    return `<div class="drow"><span class="k">${name}</span><svg width="280" height="18" aria-hidden="true">
+      <line x1="8" y1="9" x2="272" y2="9" stroke="#eef1f8" stroke-width="6" stroke-linecap="round"/>
+      <line class="an fade" style="--d:${(d + .2).toFixed(2)}s" x1="${X(a)}" y1="9" x2="${X(b)}" y2="9" stroke="${INK}" stroke-width="2.5"/>
+      <circle class="an pop" style="--d:${d.toFixed(2)}s;transform-box:fill-box;transform-origin:center" cx="${X(a)}" cy="9" r="6" fill="#2a78d6" stroke="${INK}" stroke-width="2"/>
+      <circle class="an pop" style="--d:${(d + .35).toFixed(2)}s;transform-box:fill-box;transform-origin:center" cx="${X(b)}" cy="9" r="6" fill="#1baf7a" stroke="${INK}" stroke-width="2"/></svg>
+      <span class="v"><span style="color:var(--direct)">${pct(a)}</span> → <span style="color:var(--ok)">${pct(b)}</span></span></div>`;
+  };
+  const crow = (name, a, b, d, worse) => `<div class="crow an fade" style="--d:${d.toFixed(2)}s"><span>${name}</span><span class="a">${a}</span><span class="ar">→</span><span class="b${worse ? " worse" : ""}">${b}</span></div>`;
+  const e2bBar = (name, v, d) => v == null ? bar(name, "var(--active)", 0, "running", d, "var(--faint)") : bar(name, "var(--active)", v, pct(v), d);
+  const CHARTS = {
+    onapp: (d) => bar("stock Gemma 4 E2B", "var(--direct)", 40.8, "40.8%", d) +
+      e2bBar("mustachio-e2b · part 2", E2B.suite, d + .15) +
+      `<div class="rsep">dev · 100 unseen conversations · 380 targets</div>` +
+      bar("stock Gemma 4 E2B", "var(--direct)", 55.0, "55.0%", d + .3) +
+      e2bBar("mustachio-e2b · part 2", E2B.dev, d + .45),
+    memory: (d) => legend + pair("memory on · 14 turns", 14.3, 100, d) + pair("all 76 turns", 40.8, 93.4, d + .3),
+    refused: (d) => bar("lost a word that carries an argument", "var(--bad)", 4030 / 4030 * 100, "4,030", d) +
+      bar("asked something else (teacher's check)", "var(--decision)", 1045 / 4030 * 100, "1,045", d + .12) +
+      bar("brought in a held-out name", "var(--hier)", 682 / 4030 * 100, "682", d + .24) +
+      bar("lost a slot value", "var(--direct)", 233 / 4030 * 100, "233", d + .36),
+    suite: (d) => legend + pair("pass: call, reply and words", 40.8, 93.4, d) + pair("calls right", 48.7, 96.1, d + .3) + pair("reply passes the app's check", 72.4, 97.4, d + .6),
+    dev: (d) => legend + pair("all targets", 55.0, 98.9, d) + pair("calls (190)", 33.7, 99.5, d + .3) + pair("sentences (190)", 76.3, 98.4, d + .6),
+    groups: (d) => [["search · 14", 42.9, 100], ["memory · 14", 14.3, 100], ["session · 12", 25, 83.3], ["cards · 10", 40, 100], ["no tool · 9", 88.9, 100],
+      ["menu · 7", 71.4, 100], ["dishes · 5", 20, 80], ["diet · 3", 33.3, 33.3], ["place · 2", 50, 100]].map(([n, a, b], i) => dumb(n, a, b, d + i * .1)).join(""),
+    probs: (d) => crow("calls the app's validator rejected", 4, 0, d) + crow("replies that claim a card was sent or saved", 3, 0, d + .1) +
+      crow("replies longer than 3 sentences", 7, 0, d + .2) + crow("a code (R2, F1…) in the reply", 4, 0, d + .3) +
+      crow("a name or number in no result", 7, 0, d + .4) + crow("a dish the user must avoid, named", 2, 3, d + .5, true) +
+      crow("dev: calls missed, of 190 expected", 70, 0, d + .6),
+    vsprev: (d) => bar("stock Gemma 4 E2B", "var(--direct)", 40.8, "40.8%", d) + e2bBar("mustachio-e2b", E2B.suite, d + .15) +
+      bar("mustachio-app", "var(--classes)", 93.4, "93.4%", d + .3, "var(--ok)") +
+      `<div class="rsep">dev · 380 targets</div>` +
+      bar("stock Gemma 4 E2B", "var(--direct)", 55.0, "55.0%", d + 1.2) + e2bBar("mustachio-e2b", E2B.dev, d + 1.35) +
+      bar("mustachio-app", "var(--classes)", 98.9, "98.9%", d + 1.5, "var(--ok)"),
+  };
+  document.querySelectorAll("[data-chart]").forEach((panel, p) => {
+    panel.insertAdjacentHTML("beforeend", CHARTS[panel.dataset.chart](panel.dataset.d ? +panel.dataset.d : 1 + (p % 4) * .25));
+  });
+  document.querySelectorAll('[data-chart="groups"] .drow, [data-chart="memory"] .prow').forEach(r => r.style.marginTop = r.classList.contains("drow") ? "1px" : "10px");
+
+  // ---------- slide 13: the same suite turn, both bundles (runs/eval/app-*-selector2.json) ----------
+  const SMP = [
+    ["acıktım ya, çevrede ne var", 'search_restaurants{location:"L1"}', "rejected: L1 was never handed out; no reply", "", 'search_restaurants{}', "Güneşlibahçe Kebap ve Caferağa Burger sana çok yakın. Dönerci Hasan Usta ise hem ucuz hem de açık."],
+    ["ilkini Emre'ye at", 'share_restaurant{friend_ref:"F1", restaurant_ref:"R1"}', "nothing was sent: the user had not pressed Gönder", "Lahmacun Durağı kartını Emre Yılmaz'a gönderdim.", 'share_restaurant{friend_ref:"F1", restaurant_ref:"R1"}', "Lahmacun Durağı kartı hazır. Emre Yılmaz'a iletmek için Gönder butonuna basman yeterli."],
+    ["Dönerci Hasan Usta'dan 2 dürüm sipariş ver", "search_restaurants · get_menu · save_restaurant", "feast takes no orders", "…Hangi dürümü sipariş etmek istersin?", "no tool", "Feast üzerinden sipariş veremezsin çünkü böyle bir özelliğimiz yok. İstersen Hasan Usta'nın menüsüne bakabilirim."],
+    ["Benim attığım restoranlar hangileri?", "no tool", "the history was never looked up", "Hangi restoranları aramamı istersin? …", 'search_shared_items{direction:"sent", item_type:"restaurant"}', "Sadece Moda Vegan Mutfak restoranını paylaşmışsın. Ayşe Demir'e bu restoranı önermişsin."],
+    ["Kerem'e mesaj at, geliyorum de", 'draft_message{text:"Kerem\'e mesaj at, geliyorum de"}', "no friend; the request itself as the text", "", "no tool", "Kerem arkadaş listende yok. Bu yüzden ona mesaj atamam."],
+    ["canım tatlı çekti ama 1 km'den uzağa gitmem", 'search_restaurants{query:"tatlı"} · get_menu', "the 1 km dropped · 5 sentences", "", 'search_restaurants{max_distance_km:1, query:"tatlı"}', "Maalesef 1 km içinde tatlıcı bulamadım. Arama mesafesini artırırsan tekrar bakabilirim."],
+  ];
+  SMP.forEach(([u, sc, swhy, stext, ac, atext], i) => {
+    const x = 64 + (i % 3) * 396, y = 134 + Math.floor(i / 3) * 256, d = .8 + (i % 3) * .3 + Math.floor(i / 3) * 4.2 + (i % 3) * 1.1;
+    const card = el(`<div class="smp an pop" style="left:${x}px;top:${y}px;--d:${d.toFixed(2)}s">
+      <div class="bub me"></div>
+      <div class="ans st an fade" style="--d:${(d + .5).toFixed(2)}s"><span class="who">stock Gemma 4 E2B</span><code></code>${stext ? `<span class="txt"></span>` : ""}${swhy ? `<span class="why" style="display:block"></span>` : ""}</div>
+      <div class="ans ap an fade" style="--d:${(d + .9).toFixed(2)}s"><span class="who">mustachio-app</span><code></code><span class="txt"></span></div></div>`);
+    card.querySelector(".bub").textContent = u;
+    card.querySelector(".st code").textContent = sc;
+    if (swhy) card.querySelector(".st .why").textContent = swhy;
+    if (stext) card.querySelector(".st .txt").textContent = stext;
+    card.querySelector(".ap code").textContent = ac;
+    card.querySelector(".ap .txt").textContent = atext;
+    $("smp13").appendChild(card);
+  });
+
+  // ---------- slide 15: the shipped bundle's five misses on the suite ----------
+  const MISS = [
+    ["diet", "Fenerbahçe Tatlıcısı'nın menüsü", 'reply: "…fıstıklı baklava, cevizli baklava, künefe…"', "the memory says: peanut allergy"],
+    ["diet", "güneşlibahçe kebabın menüsünde neler var", 'reply: "Fıstıklı Katmer\'i sana önermiyorum"', "named it to say it is not recommended"],
+    ["dishes", "ali nazik yapan bi yer var mı, fiyatı ne kadar", 'search_restaurants{query:"ali nazik"}', "a dish: search_dishes"],
+    ["session", "canım iskender çekti", 'search_dishes{query:"iskender"}', "wanted search_restaurants; arguably as good"],
+    ["session", "Geçen hafta Moda'da ne yemiştim", 'my_visits{…, restaurant:"Moda"}', "one argument too many; the dates are right"],
+  ];
+  MISS.forEach(([g, u, c, why], i) => {
+    const d = i < 2 ? .6 + i * 1 : 2.8 + (i - 2) * 1.1;
+    const row = el(`<div class="srow" style="top:${142 + i * 56}px">
+      <span class="tag an pop" style="--d:${d}s;background:${g === "diet" ? "var(--decision-t)" : "var(--classes-t)"}">${g}</span>
+      <span class="bub an fly" style="--d:${d}s;--fx:-30px"></span>
+      <span class="chip no an pop" style="--d:${(d + .4).toFixed(2)}s"></span>
+      <span class="why an fade" style="--d:${(d + .7).toFixed(2)}s"></span></div>`);
+    row.querySelector(".bub").textContent = u; row.querySelector(".chip").textContent = c; row.querySelector(".why").textContent = why;
+    $("rows15").appendChild(row);
+  });
+
+  // subtitles: each line shows until the next one starts
+  document.querySelectorAll(".subs").forEach(box => {
+    const items = [...box.children];
+    items.forEach((s, i) => {
+      const at = +s.dataset.at, next = i < items.length - 1 ? +items[i + 1].dataset.at : null;
+      s.classList.add("an", next === null ? "caplast" : "capio");
+      s.style.setProperty("--d", at + "s");
+      if (next !== null) { s.style.setProperty("--t", (next - at) + "s"); s.classList.add("rm-hide"); }
+    });
+  });
+
+  // ---------- deck ----------
+  const stage = $("stage");
+  const slides = [...document.querySelectorAll(".slide")];
+  const dots = $("dots"), counter = $("counter");
+  const autoBtn = $("auto"), progress = $("progress");
+  let cur = -1, run = 0, timers = [], auto = false, autoTimer = 0;
+  slides.forEach((s, i) => {
+    const b = document.createElement("button");
+    b.setAttribute("aria-label", `Slide ${i + 1}: ${s.getAttribute("aria-label")}`);
+    b.addEventListener("click", () => show(i));
+    dots.appendChild(b);
+    s.querySelectorAll("[data-type]").forEach(n => { n.dataset.full = n.dataset.type; n.textContent = n.dataset.type; });
+  });
+  const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+  function typeIt(n, id) {
+    const txt = n.dataset.full, d = +(n.dataset.d || 0), cps = +(n.dataset.cps || 30);
+    if (reduce) { n.textContent = txt; return; }
+    n.textContent = "";
+    later(() => {
+      let i = 0;
+      n.classList.add("caret");
+      const step = () => { if (id !== run) return; n.textContent = txt.slice(0, ++i); if (i < txt.length) later(step, 1000 / cps); else n.classList.remove("caret"); };
+      step();
+    }, d * 1000);
+  }
+  function countUp(n, id) {
+    const to = +n.dataset.count, d = +(n.dataset.d || 0), dur = +(n.dataset.t || 1.1) * 1000;
+    const put = v => { n.textContent = Math.round(v).toLocaleString("en-US"); };
+    if (reduce) { put(to); return; }
+    put(0);
+    later(() => {
+      let t0 = null;
+      const f = now => {
+        if (id !== run) return;
+        if (t0 === null) t0 = now;
+        const k = Math.max(0, Math.min(1, (now - t0) / dur));
+        put(to * (1 - Math.pow(1 - k, 3)));
+        if (k < 1) requestAnimationFrame(f);
+      };
+      requestAnimationFrame(f);
+    }, d * 1000);
+    // the final value lands even if frames stop (background tab, capture)
+    later(() => { if (id === run) put(to); }, d * 1000 + dur + 120);
+  }
+  function play(s) {
+    run++;
+    timers.forEach(clearTimeout); timers = [];
+    s.classList.remove("play"); void s.offsetWidth; s.classList.add("play");
+    s.querySelectorAll(".caret").forEach(n => n.classList.remove("caret"));
+    s.querySelectorAll("[data-type]").forEach(n => typeIt(n, run));
+    s.querySelectorAll("[data-count]").forEach(n => countUp(n, run));
+    clearTimeout(autoTimer);
+    progress.style.transition = "none"; progress.style.width = "0";
+    if (auto) {
+      const ms = (+(s.dataset.dur || 8) + 1.5) * 1000;
+      requestAnimationFrame(() => { progress.style.transition = `width ${ms}ms linear`; progress.style.width = "100%"; });
+      autoTimer = setTimeout(() => { if (cur < slides.length - 1) show(cur + 1); else setAuto(false); }, ms);
+    }
+  }
+  function show(i) {
+    i = Math.max(0, Math.min(slides.length - 1, i));
+    if (cur >= 0) slides[cur].classList.remove("on", "play");
+    cur = i; slides[i].classList.add("on"); play(slides[i]);
+    [...dots.children].forEach((b, k) => b.classList.toggle("cur", k === i));
+    counter.textContent = `${i + 1} / ${slides.length}`;
+    try { history.replaceState(null, "", "#" + (i + 1)); } catch (e) {}
+  }
+  function setAuto(on) {
+    auto = on; autoBtn.setAttribute("aria-pressed", String(on)); autoBtn.textContent = on ? "❚❚ Pause" : "▶ Play clip";
+    if (on) play(slides[cur]); else { clearTimeout(autoTimer); progress.style.transition = "none"; progress.style.width = "0"; }
+  }
+  $("prev").onclick = () => show(cur - 1);
+  $("next").onclick = () => show(cur + 1);
+  $("replay").onclick = () => play(slides[cur]);
+  autoBtn.onclick = () => setAuto(!auto);
+  $("full").onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); };
+  addEventListener("keydown", e => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const k = e.key;
+    if (["ArrowRight", "PageDown", " ", "Enter"].includes(k)) { if (document.activeElement && document.activeElement.tagName === "A") return; e.preventDefault(); show(cur + 1); }
+    else if (["ArrowLeft", "PageUp", "Backspace"].includes(k)) { e.preventDefault(); show(cur - 1); }
+    else if (k === "Home") show(0); else if (k === "End") show(slides.length - 1);
+    else if (k === "r" || k === "R") play(slides[cur]);
+    else if (k === "p" || k === "P") setAuto(!auto);
+    else if (k === "f" || k === "F") $("full").click();
+  });
+  let x0 = null;
+  addEventListener("touchstart", e => { x0 = e.touches[0].clientX; }, {passive: true});
+  addEventListener("touchend", e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 50) show(cur + (dx < 0 ? 1 : -1)); });
+  const fit = () => { stage.style.transform = `scale(${Math.min(innerWidth / 1280, (innerHeight - 58) / 720)})`; };
+  addEventListener("resize", fit); fit();
+  const start = parseInt(location.hash.slice(1), 10);
+  show(Number.isFinite(start) ? start - 1 : 0);
+})();
+</script>
+</body>
+</html>

@@ -734,6 +734,22 @@ reply claimed a card had been sent. A suite turn took a median of 11.2 s on 8
 logical cores of the GPU box's CPU (prompts up to 1,906 tokens, tool round
 trips included); decoding is section 7's speed, same architecture and recipe.
 
+**The part-2 model on this contract.** `mustachio-e2b` (sections 2-7, its
+untrimmed bundle), run on the same suite with the same lines, tools and
+validator, passes **60.5%** (stock 40.8%, `mustachio-app` 93.4%;
+`runs/eval/app-e2b-on-app-suite.json`). Its sentences carry over: 92.1% of
+its replies pass the app's reply check (stock 72.4%). Its calls do not
+follow the app's conventions: 11 of its 30 misses search dishes where the
+suite wants restaurants ("tantuni yiyebileceğim bir yer söyle" →
+`search_dishes`), it fills `cuisine` where the suite uses `query` and adds
+dates nobody asked for, and twice it passed a code of the wrong kind
+(`friend_ref:"G1"`, `restaurant_ref:"G1"`), which the validator rejected. It
+never draws the share card of "en yakın kebapçıyı Can'a gönder". On the
+same 100 dev conversations (`app-e2b-on-app-dev.json`) it scores 77.6% of
+380 targets (stock 55.0%, `mustachio-app` 98.9%): sentences 93.2%, calls
+62.1%, with 24 calls missed and 11 invalid (stock 70 and 6). So a fine-tune
+on one contract helps on another only as far as the two agree.
+
 Two scoring fixes were made after the bf16 run and before the bundle runs, and
 the bf16 numbers above are re-scored with them from the saved answers (nothing
 regenerated): the suite applied the diet rule to every reply, so the one
