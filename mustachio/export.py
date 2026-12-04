@@ -22,7 +22,10 @@ described in the workspace README; it is not built.
 
 ``litert-torch`` does not install on Windows (pip finds no
 ``litert-converter`` wheel), so step 2 is run on a Linux machine; the
-command it runs is printed either way.
+command it runs is printed either way.  The converter's environment needs
+``jax<0.12.1``: ``litert-torch`` 0.10.0 leaves it unpinned, and 0.12.1
+lowers to StableHLO it cannot serialise ("Failed to serialize StableHLO to
+plugin version 1.19.0").
 """
 
 from __future__ import annotations
@@ -73,13 +76,20 @@ def recipe_argument(recipe: str) -> str:
 
 
 def merge(base: Path, adapter: Path, out: Path, original_config: Path) -> dict:
-    """Fold a LoRA adapter into the text-only weights, in the converter's layout."""
+    """Fold a LoRA adapter (or load a freeze run's delta) into the text-only weights,
+    in the converter's layout."""
     import torch
     from peft import PeftModel
     from transformers import Gemma4ForCausalLM
 
     model = Gemma4ForCausalLM.from_pretrained(base, dtype=torch.bfloat16)
-    model = PeftModel.from_pretrained(model, adapter).merge_and_unload()
+    if (adapter / "delta.safetensors").exists():
+        # a 'freeze' run: the trained layers replace the base's, nothing to fold
+        from .apptrain import apply_delta
+
+        apply_delta(model, adapter)
+    else:
+        model = PeftModel.from_pretrained(model, adapter).merge_and_unload()
     with tempfile.TemporaryDirectory(dir=out.parent) as scratch:
         scratch_dir = Path(scratch)
         model.save_pretrained(scratch_dir, safe_serialization=True)
@@ -117,8 +127,12 @@ def convert(merged: Path, out_dir: Path, recipe: str = RECIPE,
     out_dir.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
     # Traced and quantised on the CPU: that is the path that was verified,
-    # and it leaves the GPU to whatever is training.
-    result = subprocess.run(command, env={**os.environ, "CUDA_VISIBLE_DEVICES": ""})
+    # and it leaves the GPU to whatever is training.  transformers 5.25 swaps
+    # layers for hub kernels at load time unless told not to; the converter
+    # must trace the plain PyTorch modules (with `kernels` installed the load
+    # fails, without it from_pretrained refuses).
+    result = subprocess.run(command, env={**os.environ, "CUDA_VISIBLE_DEVICES": "",
+                                          "USE_HUB_KERNELS": "0"})
     bundles = sorted(out_dir.glob("*.litertlm"))
     if result.returncode != 0 or not bundles:
         raise RuntimeError(f"litert-torch failed (exit {result.returncode}); command: "
@@ -135,8 +149,8 @@ def main(args) -> int:
     name = args.name or adapter.parent.name
     merged = paths.BUILD_DIR / f"merged-{name}"
     original = paths.repo_dir(paths.BASE_REPO) / "config.json"
-    if not (adapter / "adapter_config.json").exists():
-        print(f"no adapter at {adapter}")
+    if not ((adapter / "adapter_config.json").exists() or (adapter / "delta.safetensors").exists()):
+        print(f"no adapter (or freeze delta) at {adapter}")
         return 1
     if not original.exists():
         print(f"the original config is needed for the export layout: {original}")

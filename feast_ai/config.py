@@ -167,13 +167,14 @@ THINKING_HELP = (
 )
 
 #: How a message reaches the SLM - see :mod:`feast_ai.agent`.
-AGENT_MODES = ["off", "direct", "hierarchical", "native"]
+AGENT_MODES = ["off", "direct", "hierarchical", "native", "app"]
 
 AGENT_LABELS = {
     "off": "Off - plain chat with the system prompt below",
     "direct": "Direct - the SLM sees every tool and decides alone",
     "hierarchical": "Hierarchical - intent router first, then only its tools",
     "native": "Native - the fine-tuned model's own tool format, one pass, guarded",
+    "app": "App - the feast app contract: 16 tools, codes, memory, up to 3 calls per message",
 }
 
 AGENT_HELP = (
@@ -184,7 +185,10 @@ AGENT_HELP = (
     "SLM at all. Native is for a model trained on the tools (mustachio): the "
     "tools go in as declarations, the call comes back in Gemma 4's own syntax, "
     "decoding is greedy, and the app checks ids, grounding and confirm-first "
-    "in code. Compare them with Ctrl+R mid-chat, or `python -m feast_ai bench`."
+    "in code. App is the feast app's own contract (mustachio-app): 16 tools, "
+    "codes the app hands out, cards instead of actions; the TUI plays the app's "
+    "part on its sample neighbourhood and checks every call and sentence. "
+    "Compare them with Ctrl+R mid-chat, or `python -m feast_ai bench`."
 )
 
 QUANT_PREFERENCES = [
@@ -282,6 +286,9 @@ class Settings:
 
     # --- agent / intent routing (see feast_ai.agent) ---------------------
     agent_mode: str = "off"
+    #: Agent mode "app": is the app's memory on (history tools offered, memory
+    #: block shown)?  With it off the app offers the nine always-on tools.
+    app_memory: bool = True
     router_model: str = "modernbert-tr-embed"
     #: Below this nearest-exemplar cosine the router admits it does not know
     #: and the SLM gets every tool. Calibrated with `feast-ai bench --router-only`.
@@ -408,7 +415,7 @@ class Settings:
         return self.thinking_mode
 
     def cycle_agent_mode(self) -> str:
-        """Advance the agent mode: off -> direct -> hierarchical -> off."""
+        """Advance the agent mode through ``AGENT_MODES`` (off -> ... -> app -> off)."""
         index = AGENT_MODES.index(self.agent_mode)
         self.agent_mode = AGENT_MODES[(index + 1) % len(AGENT_MODES)]
         return self.agent_mode

@@ -108,10 +108,44 @@ def _cmd_export(args: argparse.Namespace) -> int:
     return export.main(args)
 
 
+def _cmd_trim(args: argparse.Namespace) -> int:
+    from . import paths, trim
+
+    paths.ensure_dirs()
+    return trim.main(args)
+
+
 def _cmd_install(args: argparse.Namespace) -> int:
     from . import install
 
     return install.main(args)
+
+
+def _cmd_appdata(args: argparse.Namespace) -> int:
+    from . import appdata, paths
+
+    paths.ensure_dirs()
+    return appdata.main(args)
+
+
+def _cmd_appteacher(args: argparse.Namespace) -> int:
+    from . import appteacher
+
+    return appteacher.main(args)
+
+
+def _cmd_apptrain(args: argparse.Namespace) -> int:
+    from . import apptrain, paths
+
+    if not args.data:
+        args.data = str(paths.DATA_DIR / "app")
+    return apptrain.main(args)
+
+
+def _cmd_appeval(args: argparse.Namespace) -> int:
+    from . import appeval
+
+    return appeval.main(args)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -200,7 +234,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=_cmd_teacher)
 
     p = sub.add_parser("export", help="merge an adapter and convert it to .litertlm")
-    p.add_argument("adapter", help="LoRA adapter directory (runs/<name>/adapter)")
+    p.add_argument("adapter", help="LoRA adapter (runs/<name>/adapter) or freeze delta (runs/<name>/full)")
     p.add_argument("--base", help="text-only checkpoint (default: build/base-text)")
     p.add_argument("--name", default="", help="names build/merged-<name> and build/litert-<name>")
     p.add_argument("--recipe", default="gemma4_mixed48_b32",
@@ -213,6 +247,21 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--force", action="store_true", help="merge again even if it exists")
     p.set_defaults(func=_cmd_export)
 
+    p = sub.add_parser("trim", help="cut the vocabulary tables of a bundle to Turkish + English")
+    p.add_argument("--bundle", help=".litertlm to trim (default: build/litert-final)")
+    p.add_argument("--out", help="output .litertlm (default: build/<name>-trim/model.litertlm)")
+    p.add_argument("--min-count", type=int, default=1,
+                   help="keep a token seen at least this often in the corpus")
+    p.add_argument("--count", action="store_true",
+                   help="count the corpus again (downloads it on first use, 1.3 GB)")
+    p.add_argument("--cost", default="", metavar="N,N,...",
+                   help="measure bits per character on held-out text for these thresholds (GPU)")
+    p.add_argument("--compare", nargs=2, metavar=("BEFORE", "AFTER"),
+                   help="two eval reports: are the replies the same text, turn by turn?")
+    p.add_argument("--dry-run", action="store_true", help="choose the rows and stop")
+    p.add_argument("--keep-work", action="store_true", help="keep the unpacked sections")
+    p.set_defaults(func=_cmd_trim)
+
     p = sub.add_parser("install", help="register a .litertlm bundle with the feast AI TUI")
     p.add_argument("bundle", nargs="?", help="bundle path (default: build/litert-final)")
     p.add_argument("--id", default="", help="model id in the catalog (default: mustachio-e2b)")
@@ -221,6 +270,60 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--activate", action="store_true",
                    help="also set agent mode 'native' and make it the last-used model")
     p.set_defaults(func=_cmd_install)
+
+    p = sub.add_parser("appdata", help="app contract: draft conversations / merge the teacher's texts")
+    p.add_argument("step", choices=("draft", "merge"))
+    p.add_argument("--name", default="app", help="dataset name under data/")
+    p.add_argument("--size", type=int, default=15000, help="training conversations (draft)")
+    p.add_argument("--dev", type=int, default=600, help="dev conversations (draft)")
+    p.add_argument("--seed", type=int, default=11)
+    p.set_defaults(func=_cmd_appdata)
+
+    p = sub.add_parser("appteacher", help="app contract: a larger model rewrites user texts and replies")
+    p.add_argument("--jobs", required=True, help="jobs.jsonl from 'appdata draft'")
+    p.add_argument("--out", default="", help="output (default: teacher-<shard>.jsonl next to the jobs)")
+    p.add_argument("--model", default="", help="teacher checkpoint (default: Gemma 4 31B QAT W4A16)")
+    p.add_argument("--shard", type=int, default=0)
+    p.add_argument("--shards", type=int, default=1)
+    p.add_argument("--seed", type=int, default=7)
+    p.add_argument("--user-share", type=float, default=0.8,
+                   help="share of user messages offered for rewriting")
+    p.add_argument("--tp", type=int, default=1, help="tensor parallel GPUs for the teacher")
+    p.add_argument("--kv-fp8", action="store_true", help="fp8 KV cache (more requests at once)")
+    p.set_defaults(func=_cmd_appteacher)
+
+    p = sub.add_parser("apptrain", help="app contract: LoRA or partial full fine-tune")
+    p.add_argument("--data", default="", help="dataset directory (default: data/app)")
+    p.add_argument("--base", help="text-only checkpoint (default: build/base-text)")
+    p.add_argument("--run", default="app-lora", help="run name under runs/")
+    p.add_argument("--mode", choices=("lora", "freeze"), default="lora")
+    p.add_argument("--rank", type=int, default=16, help="LoRA rank (--mode lora)")
+    p.add_argument("--freeze-layers", type=int, default=25,
+                   help="decoder layers kept frozen from the bottom (--mode freeze)")
+    p.add_argument("--epochs", type=float, default=1.0)
+    p.add_argument("--max-steps", type=int, default=0)
+    p.add_argument("--lr", type=float, default=2e-4)
+    p.add_argument("--batch", type=int, default=16)
+    p.add_argument("--batch-tokens", type=int, default=2048,
+                   help="most padded tokens per step (4,096 runs out of a 32 GB card)")
+    p.add_argument("--live-share", type=float, default=0.3)
+    p.add_argument("--save-every", type=int, default=400)
+    p.add_argument("--seed", type=int, default=7)
+    p.set_defaults(func=_cmd_apptrain)
+
+    p = sub.add_parser("appeval", help="app contract: score a model on the app suite / dev split")
+    p.add_argument("--base", help="text-only checkpoint (default: build/base-text)")
+    p.add_argument("--adapter", help="LoRA adapter directory")
+    p.add_argument("--delta", help="'freeze' run directory holding delta.safetensors")
+    p.add_argument("--bundle", help="a .litertlm file: score it on LiteRT-LM (CPU)")
+    p.add_argument("--threads", type=int, default=8)
+    p.add_argument("--suites", default="suite", help="comma-separated: suite, dev")
+    p.add_argument("--data", default="", help="dataset directory for dev (default: data/app)")
+    p.add_argument("--limit", type=int, default=0)
+    p.add_argument("--out", default="", help="report path (default: runs/eval/app-<name>.json)")
+    p.add_argument("--name", default="", help="label for the report")
+    p.add_argument("--show", action="store_true", help="print every turn")
+    p.set_defaults(func=_cmd_appeval)
     return parser
 
 

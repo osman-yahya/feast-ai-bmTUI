@@ -19,9 +19,10 @@ from textual.containers import Grid, Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
 from textual.widgets import Footer, Header, Input, Static
 
-from ...agent import mock, native, replies
+from ...agent import appchat, mock, native, replies
+from ...agent import contract as app_contract
 from ...agent import prompts as agent_prompts
-from ...agent.calls import check_reply, render_call
+from ...agent.calls import check_reply, extract, render_call
 from ...agent.context import AgentContext
 from ...agent.router import RouteDecision, RouterError
 from ...agent.tools import ALL_TOOL_NAMES
@@ -106,6 +107,9 @@ class ChatScreen(Screen):
         self._router_rss = 0
         #: Has the native tool prompt been prefilled on this server yet?
         self._warmed = False
+        #: Agent mode "app": the simulated phone (codes, world, history).
+        self.appchat: appchat.AppChat | None = None
+        self._app_warmed = False
 
     # ------------------------------------------------------------------
     def compose(self) -> ComposeResult:
@@ -265,6 +269,8 @@ class ChatScreen(Screen):
             await self.ensure_router()
         elif app.settings.agent_mode == "native":
             await self.prefill_tool_prompt()
+        elif app.settings.agent_mode == "app":
+            await self.prefill_app_prompt()
 
     # ------------------------------------------------------------------
     async def prefill_tool_prompt(self) -> None:
@@ -501,9 +507,10 @@ class ChatScreen(Screen):
             )
             model.append("  (Ctrl+T)\n", style="#3a3f4b")
             agent_tone = {"off": "#6f7789", "direct": "#ffb454", "hierarchical": "#7bd88f",
-                          "native": "#4fc1ff"}
+                          "native": "#4fc1ff", "app": "#c792ea"}
             model.append("agent    ", style="#6f7789")
-            model.append(settings.agent_mode, style=f"bold {agent_tone[settings.agent_mode]}")
+            model.append(settings.agent_mode,
+                         style=f"bold {agent_tone.get(settings.agent_mode, '#6f7789')}")
             model.append("  (Ctrl+R)\n", style="#3a3f4b")
             if settings.agent_mode == "hierarchical":
                 state = "ready" if app.router_running else "not loaded"
@@ -519,7 +526,9 @@ class ChatScreen(Screen):
                     "system: feast tool prompt"
                     + (" (routed per message)" if settings.agent_mode == "hierarchical" else "")
                     + (" (native declarations, guarded)" if settings.agent_mode == "native"
-                       else ""),
+                       else "")
+                    + (f" (app contract, memory {'on' if settings.app_memory else 'off'})"
+                       if settings.agent_mode == "app" else ""),
                     style="#545b6b",
                 )
         self.query_one("#model-facts", Static).update(model)
@@ -576,6 +585,9 @@ class ChatScreen(Screen):
         # waits for, so TTFT and latency include it.
         started = time.monotonic()
         window_start = time.time()
+        if mode == "app":
+            await self.send_app(text, turn, started, window_start)
+            return
 
         system_prompt: str | None = None  # None -> the Settings system prompt
         offered: tuple[str, ...] = ()
@@ -824,6 +836,213 @@ class ChatScreen(Screen):
         self.query_one("#chat-input", Input).focus()
 
     # ------------------------------------------------------------------
+    # Agent mode "app": the feast app contract (feast_ai.agent.contract)
+    # ------------------------------------------------------------------
+    async def prefill_app_prompt(self) -> None:
+        """Prefill the contract's system text and declarations once.
+
+        With memory off the app always sends the same nine tools, so this is
+        the prefix every message reuses.  With memory on the tool selector
+        varies the declarations per message; the engine keeps a prefilled
+        prefix per distinct set, so a set is paid for the first time it is used.
+        """
+        if self.client is None or self._app_warmed:
+            return
+        memory = self.app.settings.app_memory
+        offered = app_contract.NAMES if memory else app_contract.ALWAYS
+        now = appchat.AppChat.new(memory).world.now
+        messages = [{"role": "system", "content": app_contract.system(memory)},
+                    {"role": "user", "content": app_contract.user_content("selam", now)}]
+        self.status("[#8b93a7]Prefilling the app contract prompt…[/]")
+        started = time.monotonic()
+        reply = await self.client.complete_once(
+            messages, max_tokens=self.app.settings.max_tokens,
+            extra={"tools": app_contract.declarations(offered), "temperature": 0.0})
+        seconds = time.monotonic() - started
+        if "error" in reply:
+            self.add_bubble("system", "feast AI", f"App prompt not prefilled: {reply['error']}")
+            return
+        self._app_warmed = True
+        tokens = int((reply.get("timings") or {}).get("prompt_n")
+                     or (reply.get("usage") or {}).get("prompt_tokens") or 0)
+        self.add_bubble(
+            "system", "feast AI",
+            f"App contract: prompt with {len(offered)} tools prefilled in {seconds:.1f}s"
+            + (f" ({tokens} tokens)" if tokens else "")
+            + f" · memory {'on' if memory else 'off'}.")
+        self.status("[#7bd88f]Ready.[/]")
+
+    async def _stream_pass(self, messages: list[dict], extra: dict, bubble: Bubble,
+                           above: list[str], turn, started: float) -> tuple[str, dict, dict, str]:
+        """One generation, streamed into ``bubble`` under ``above``: (text, usage, timings, error)."""
+        think = ThinkFilter()
+        parts: list[str] = []
+        usage: dict = {}
+        timings: dict = {}
+        error = ""
+        try:
+            async for event in self.client.stream(messages, extra=extra):
+                if self._stop:
+                    turn.stopped = True
+                    break
+                if event.kind == "error":
+                    error = event.error
+                    break
+                if event.kind == "done":
+                    usage, timings = event.usage, event.timings
+                    break
+                if event.kind == "reasoning":
+                    continue
+                visible, _ = think.feed(event.text)
+                self._live_tokens += 1
+                if not self._first_token_at:
+                    self._first_token_at = time.monotonic()
+                    turn.ttft_s = self._first_token_at - started
+                if visible:
+                    parts.append(visible)
+                    bubble.set_text("\n".join(above + ["".join(parts)]))
+                    self._pending_render = bubble
+        except asyncio.CancelledError:
+            turn.stopped = True
+        except Exception as exc:  # noqa: BLE001 - surfaced in the transcript
+            error = str(exc)
+        parts.append(think.flush())
+        return "".join(parts).strip(), usage, timings, error
+
+    async def send_app(self, text: str, turn, started: float, window_start: float) -> None:
+        """One message through the app contract.
+
+        The app writes the message (time, memory, code lines) and picks the
+        tools (:class:`feast_ai.agent.appchat.AppChat`); the model may then
+        call up to three tools, each checked as the app checks it and run in
+        the sample world.  A rejected call goes back as an error result and
+        the model gets one retry, as in the app.  The sentence is checked
+        and its problems reported; after a card, the card's own sentence
+        replaces one that claims it was sent.
+        """
+        app, settings = self.app, self.app.settings
+        if self.appchat is None or self.appchat.memory_on != settings.app_memory \
+                or not settings.keep_history:
+            self.appchat = appchat.AppChat.new(settings.app_memory)
+            self.add_bubble("system", "feast app", appchat.describe_world(self.appchat))
+        chat = self.appchat
+        prepared = chat.prepare(text)
+        turn.prompt_name, turn.tools_offered = "app", len(prepared.offered)
+        extra = {"tools": app_contract.declarations(prepared.offered), "temperature": 0.0}
+        base = chat.messages() + [{"role": "user", "content": prepared.content}]
+        bubble = self.add_bubble("assistant", app.active_model.name if app.active_model else "model")
+        above = [line for line in prepared.content.split("\n")
+                 if line.startswith("(") and not line.startswith(("(Şu an", "(Hafıza"))]
+        above = [f"[app] {line}" for line in above] + [f"[app] {n}" for n in prepared.notes]
+        self.status("[#ffb454]Generating…[/]  [#6f7789]Ctrl+X to stop[/]")
+
+        steps: list[dict] = []
+        ran: list[appchat.Ran] = []
+        reply, error, rejected = "", "", 0
+        prompt_tokens = completion_tokens = 0
+        first_timings: dict = {}
+        last_timings: dict = {}
+        passes = 0
+        for hop in range(app_contract.MAX_TOOLS_PER_MESSAGE + 2):
+            out, usage, timings, error = await self._stream_pass(
+                base + steps, extra, bubble, above, turn, started)
+            passes += 1
+            if passes == 1:
+                first_timings = timings
+                prompt_tokens = int(usage.get("prompt_tokens") or timings.get("prompt_n") or 0)
+            last_timings = timings
+            completion_tokens += int(usage.get("completion_tokens") or timings.get("predicted_n") or 0)
+            if error or turn.stopped:
+                break
+            call = extract(out) if "<tool_call>" in out or "call:" in out[:20] else None
+            if call is not None and (call.status == "parse_error" or not call.name):
+                rejected += 1
+                above.append("✗ a call the runtime could not read")
+                reply = "Bunu şu an yapamadım; biraz farklı sorar mısın?"
+                break
+            if call is None:
+                reply = out
+                break
+            if sum(1 for r in ran if not r.error) >= app_contract.MAX_TOOLS_PER_MESSAGE:
+                reply = "Bu mesaj için yeterince araç çalıştırdım; biraz daha açık sorar mısın?"
+                above.append("[app] a fourth call: stopped")
+                break
+            r = chat.call(call.name, call.args or {}, prepared.offered)
+            ran.append(r)
+            args = ", ".join(f"{k}={v!r}" for k, v in r.args.items())
+            above.append(f"⚙ {r.name}({args})" + (f"  ✗ {r.error}" if r.error else ""))
+            if r.result is not None and r.result.get("say"):
+                above.append(f"[card] {r.result['say']}")
+            steps += [{"role": "assistant", "content": appchat.call_text(r.name, r.args)},
+                      r.message()]
+            bubble.set_text("\n".join(above))
+            if r.error:
+                rejected += 1
+                if rejected > 1:
+                    reply = "Bunu şu an yapamadım; biraz farklı sorar mısın?"
+                    break
+        finished = time.monotonic()
+
+        shown, problems = (chat.check_sentence(reply, prepared, ran) if reply and not error
+                           else (reply, []))
+        if not error and not turn.stopped:
+            chat.finish(prepared, steps, reply, ran)
+
+        # ---- fold the measurements into the turn ----------------------
+        turn.total_s = finished - started
+        turn.decode_s = max(1e-6, finished - (self._first_token_at or started))
+        turn.response_chars = len(shown)
+        turn.error = error
+        turn.prompt_tokens = prompt_tokens
+        turn.completion_tokens = completion_tokens or self._live_tokens
+        turn.cached_tokens = int(first_timings.get("cache_n") or 0)
+        if last_timings.get("predicted_per_second"):
+            turn.decode_tps = float(last_timings["predicted_per_second"])
+        elif turn.completion_tokens:
+            turn.decode_tps = turn.completion_tokens / turn.decode_s
+        if first_timings.get("prompt_per_second"):
+            turn.prefill_tps = float(first_timings["prompt_per_second"])
+        if turn.total_s > 0:
+            turn.e2e_tps = turn.completion_tokens / turn.total_s
+        good = [r for r in ran if not r.error]
+        turn.tool_call = ",".join(r.name for r in ran)
+        turn.call_status = ("rejected" if rejected else "ok") if (ran or rejected) else "text"
+        turn.call_format = "app" if ran else ""
+        turn.tool_result = "\n".join(r.message()["content"] for r in good)
+        turn.guard_note = "; ".join(prepared.notes + [f"{r.name}: {r.error}" for r in ran if r.error])
+        turn.answer_note = "; ".join(problems)
+        app.sampler.sample(busy=True, tps=turn.decode_tps)
+        turn.avg_cpu_device, turn.peak_cpu_device, turn.peak_rss = app.sampler.busy_stats(window_start)
+        turn.faults, turn.disk_read_bytes, turn.peak_fault_rate = app.sampler.paging_stats(window_start)
+
+        self.generating = False
+        self._live_tps = turn.decode_tps
+        self._live_tokens = 0
+        if error:
+            bubble.set_text("\n".join(above))
+            self.add_bubble("error", "engine", error)
+            self.status(f"[#ff5f5f]{error[:120]}[/]")
+        else:
+            note = (f" · {len(good)} call{'s' * (len(good) != 1)}" if ran else " · no call")
+            if rejected:
+                note += f" · {rejected} rejected"
+            if problems:
+                note += " · reply check: " + "; ".join(problems[:3])
+            footer = (f"{passes} pass{'es' * (passes > 1)} · {turn.completion_tokens} tok · "
+                      f"{turn.decode_tps:.1f} t/s · TTFT {turn.ttft_s:.2f}s · prompt "
+                      f"{turn.prompt_tokens}"
+                      + (f" ({turn.cached_tokens} cached)" if turn.cached_tokens else "")
+                      + f" · {turn.total_s:.1f}s total · CPU {turn.avg_cpu_device:.0f}% · "
+                      f"RAM {human_bytes(turn.peak_rss)}" + note
+                      + ("  [stopped]" if turn.stopped else ""))
+            bubble.set_text("\n".join(above + ([""] if above else []) + [shown]), footer)
+            self.status(f"[#7bd88f]{turn.total_s:.1f}s[/] [#6f7789]· {len(good)} tool calls · "
+                        f"{turn.completion_tokens} tokens · CPU {turn.avg_cpu_device:.0f}% of budget[/]")
+        self.query_one("#t-ttft", StatTile).set_value(f"{turn.ttft_s:.2f}")
+        self.query_one("#transcript", VerticalScroll).scroll_end(animate=False)
+        self.query_one("#chat-input", Input).focus()
+
+    # ------------------------------------------------------------------
     async def answer_result(self, check, messages: list[dict], extra: dict | None,
                             bubble: Bubble, context: AgentContext, user_text: str) -> dict:
         """Run a guarded call and let the model say a sentence about the result.
@@ -968,6 +1187,7 @@ class ChatScreen(Screen):
             "direct": "every tool in one prompt; the SLM decides alone",
             "hierarchical": "intent router first, then only the relevant tools",
             "native": "the trained model's own tool format, greedy, guarded in code",
+            "app": "the feast app contract: codes, memory, up to 3 checked calls a message",
         }[mode]
         self.notify(f"Agent: {mode} — {explain}", title="feast AI")
         self.status(
@@ -980,11 +1200,17 @@ class ChatScreen(Screen):
             self.stop_router_worker()
         if self._ready and mode == "native" and not self._warmed:
             self.prefill_worker()
+        if self._ready and mode == "app" and not self._app_warmed:
+            self.prefill_app_worker()
         self.update_side_facts()
 
     @work(group="prefill")
     async def prefill_worker(self) -> None:
         await self.prefill_tool_prompt()
+
+    @work(group="prefill")
+    async def prefill_app_worker(self) -> None:
+        await self.prefill_app_prompt()
 
     # ------------------------------------------------------------------
     def action_stop_generation(self) -> None:

@@ -365,11 +365,29 @@ the same model and the same device budget:
 | `direct` | one prompt with all 15 tools (~1,000 tokens) | every message |
 | `hierarchical` | only the routed intent's tools (165–490 tokens) | only when the router can't answer alone |
 | `native` | the 15 tools as declarations in the model's own format (1,454 tokens, prefilled once) | every message, then once more to answer the tool's result |
+| `app` | the feast app's own contract: 9 tools, or 16 with memory on (995 / 1,745 tokens), codes the app hands out, cards instead of actions | every message, up to 3 tools, then once more for the sentence |
 
 `native` is for a model that was *trained* on the tools (the
 [mustachio](mustachio/README.md) bundle, on LiteRT-LM). The other modes work
 around a stock model; this one trusts a fine-tune for the call and checks it
 in code. See [Native pipeline](#native-pipeline-a-trained-model-on-litert-lm).
+
+`app` is the contract the feast mobile app actually serves (16 tools named by
+the app, `R1`/`F1`/`G1`/`L1` codes, the `(Şu an: …)` and `(Hafıza: …)` lines,
+draft/share/save as cards the user confirms), for the `mustachio-app` model.
+The TUI plays the app's part on the contract's sample neighbourhood at the
+real clock time (`agent/appchat.py`): it adds the code lines, picks the
+tools, rejects an invalid call the way the app does (one retry), runs the
+tool, and shows any problem with the sentence under it. Settings →
+*Agent / intent routing* → *App mode: memory on* switches the memory block
+and the seven memory tools. Measured on the app's held-out suite (76 turns),
+`mustachio-app` passes 93.4% and the stock Gemma 4 E2B 40.8%; how it was
+trained and what it still misses is in
+[mustachio/README.md, section 9](mustachio/README.md#9-the-feast-apps-contract-mustachio-app);
+the bundle is on Hugging Face as
+[osman-yahya/mustachio-app](https://huggingface.co/osman-yahya/mustachio-app).
+The keyword selector the TUI uses with memory on is this repository's
+approximation of the app's, and a tool it leaves out cannot be called.
 
 Switch modes with `Ctrl+R` mid-chat, or in Settings → *Agent / intent
 routing*. The router loads with hierarchical mode and unloads when you leave
@@ -871,7 +889,7 @@ and JSON (for plotting).
 
 **Models** — `↑↓` browse · `Enter` load & chat · `D` download · `A` add a model · `X` delete · `R` refresh · `Ctrl+C` cancel download · `Esc` back
 
-**Chat** — `Enter` send · `Ctrl+E` end & report · `Ctrl+P` system prompt · `Ctrl+T` thinking mode · `Ctrl+R` agent mode (off → direct → hierarchical → native) · `Ctrl+X` stop · `Ctrl+L` clear context · `F2` settings · `Esc` leave
+**Chat** — `Enter` send · `Ctrl+E` end & report · `Ctrl+P` system prompt · `Ctrl+T` thinking mode · `Ctrl+R` agent mode (off → direct → hierarchical → native → app) · `Ctrl+X` stop · `Ctrl+L` clear context · `F2` settings · `Esc` leave
 
 **Summary** — `S` save report · `N` another model · `Esc` back to chat · `Q` quit
 
@@ -973,6 +991,10 @@ feast_ai/
     suite.py        the standard (60 turns) and kanka (31 casual turns) suites, scoring
     bench.py        direct vs hierarchical on one budget -> sessions/bench-*.md/.json/.html
     page.py         the side-by-side chat comparison page
+    native.py       the trained model's prompt and guard (agent mode native)
+    contract.py     the feast app's own contract: prompt, 16 tools, codes, lines, call and reply checks
+    world.py        a consistent simulated neighbourhood that answers the 16 tools
+    appchat.py      the app's part in agent mode app: lines, tool selection, validation, checks
   metrics/
     sampler.py      psutil ring buffers, dual CPU normalisation, RSS/USS, paging
     session.py      per-turn stats, aggregates, percentiles, MD/JSON export

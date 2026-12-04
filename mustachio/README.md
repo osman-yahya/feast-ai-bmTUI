@@ -13,10 +13,14 @@ Everything here reuses feast AI's definitions: the tools
 serves (`feast_ai/agent/native.py`, `replies.py`, `mock.py`). Weights, data
 and runs live in `~/.feast-ai/mustachio/`, never in the repository.
 
-**Where it stands.** One model, `final`: a 2.86 GB `.litertlm` that runs in
-the feast AI TUI on LiteRT-LM (the mobile runtime), calls the 15 tools in one
-pass, answers tool results in a sentence, and speaks as the app's persona.
-Sections 5 and 7 have what was measured and what it costs.
+**Where it stands.** Two models, one per contract, both `.litertlm` bundles
+that run in the feast AI TUI on LiteRT-LM (the mobile runtime). `final`
+(sections 2-7) is trained on this repository's 15-tool contract and runs in
+agent mode `native`. `mustachio-app` (section 9) is trained on the feast
+app's own contract (16 tools, codes the app hands out, cards instead of
+actions, a memory block) and runs in agent mode `app`: it passes 93.4% of
+the app's held-out suite where the stock model passes 40.8%. Both ship with
+the vocabulary trim of section 8 (2.37 GB, answers unchanged).
 
 ```
 python -m mustachio inspect google/gemma-4-E2B-it-qat-mobile-transformers   # what is in a checkpoint
@@ -76,16 +80,9 @@ More than half of every artefact is indexed by the 262,144-token vocabulary;
 the per-layer embedding table alone is 1,285 MB of the bundle (49.6%). The
 decoder that does the thinking is 818 MB.
 
-| Vocabulary kept | Rows | Text-only bundle (estimate) |
-| --- | --- | --- |
-| all 262,144 tokens (today) | 100% | 2,256 MB |
-| Latin script + digits, punctuation, emoji, specials (measured on the tokenizer) | 64.1% | ~1,760 MB |
-| tokens seen in a Turkish + English corpus (to be measured) | 25-35%? | ~1,200-1,350 MB |
-
 Dropping rows changes nothing for text made of kept tokens; a dropped token
-is re-split into kept pieces. This is the lever that could halve the model,
-and it is **not built yet**: it needs a corpus to choose the rows, a rebuilt
-tokenizer and a conversion that takes one (section 6).
+is re-split into kept pieces. Section 8 does it on the shipped bundle: 72% of
+the rows are kept and the bundle loses 490 MB with byte-identical answers.
 
 ---
 
@@ -396,8 +393,11 @@ conversation. It costs no second pass.
 `python -m mustachio export <adapter>` merges the adapter into the text-only
 weights (in the multimodal key layout the converter expects) and runs
 `litert-torch export_hf`. Conversion needs Linux: `litert-torch` 0.10.0,
-`tensorflow`, and `litert-lm-builder==0.18.1` (0.19 dropped a name the
-converter imports). `python -m mustachio install --activate` then registers
+`tensorflow`, `litert-lm-builder==0.18.1` (0.19 dropped a name the
+converter imports) and `jax<0.12.1` (`litert-torch` does not pin it; 0.12.1
+emits StableHLO the converter cannot serialise). With transformers 5.25,
+`export` sets `USE_HUB_KERNELS=0` for the converter, so that it traces the
+plain PyTorch modules. `python -m mustachio install --activate` then registers
 the bundle with the feast AI TUI.
 
 ### Quantisation is the step that can lose the fine-tune
@@ -462,24 +462,401 @@ the tool, the sentence).
 
 ---
 
-## 8. Open items, in order
+## 8. Smaller with no intelligence cost: the vocabulary trim
 
-1. **Close the speed gap.** Path B: Google's bundle (their trained
+```
+python -m mustachio trim --count                     # count the corpus (1.3 GB download, once)
+python -m mustachio trim --cost 0,1,2,5,20,100       # bits per character on held-out text (GPU)
+python -m mustachio trim --bundle …/model.litertlm --min-count 1
+python -m mustachio trim --compare BEFORE.json AFTER.json   # two eval reports, turn by turn
+```
+
+Three tables in the bundle have one row per vocabulary token (token
+embeddings, per-layer embeddings, the output layer): 1,774 MB of the
+2,862 MB. The vocabulary covers a hundred languages, and the app needs two.
+The transformer never sees a token id, only rows of these tables, so a row
+nobody's text uses can go (`mustachio/trim.py`, `tflite_edit.py`):
+
+1. **Count** what Turkish and English text uses: Wikipedia, film subtitles,
+   place reviews, tweets and Reddit (both languages, 3.5 billion characters,
+   892 M tokens), plus our own training conversations, prompts and the app's
+   sample world. A tenth of every source is held out. The text is only
+   counted, never trained on.
+2. **Choose** the rows: every token seen at least once (182,499), the ones
+   that are always kept (specials, bytes, digits, punctuation: 5,673) and
+   every token needed to build those through the tokenizer's merges
+   (+4,872). That is **189,433 of 262,144 rows (72.3%)**.
+3. **Rewrite the tokenizer** so that it can no longer produce a dropped
+   token. A word that used one is split into smaller kept pieces.
+4. **Cut the rows** out of the three `.tflite` sections and pack the bundle
+   again. Token ids do not change: each table keeps its rows in order behind
+   a 262,144-entry `GATHER`, so the runtime, the stop tokens and the app are
+   untouched. The logits of dropped tokens are fixed at -1e4, so the model
+   cannot emit them. Every kept row is copied bit for bit, and no weight of
+   the transformer changes.
+
+| Section of the bundle | Before | After |
+| --- | --- | --- |
+| per-layer embeddings | 1,321 MB | 956 MB |
+| token embeddings | 226 MB | 165 MB |
+| decoder (`prefill_decode`, which holds the output layer) | 1,308 MB | 1,247 MB |
+| tokenizer | 5.5 MB | 3.5 MB |
+| **bundle** | **2,862 MB** | **2,372 MB (-17.1%)** |
+| XNNPack cache written at first load | 1,310 MB | 1,247 MB |
+| **on flash, bundle + cache** | **4.17 GB** | **3.62 GB** |
+| resident memory after a 160-token answer (4 pinned cores) | 1,879 MB | 1,779 MB |
+| decode, median of 8 answers of 160 tokens | 10.2 tok/s | 10.3 tok/s |
+
+What it costs, measured:
+
+| Check | Result |
+| --- | --- |
+| Held-out text (98 M tokens) that used a dropped token | 1,596 tokens, **16.3 per million**, re-split into kept pieces |
+| Tokenisation of the dev split's and the suites' user messages | 0 of 1,396 texts change |
+| Bits per character on held-out text, 9 sources, bf16 model | -0.11% to +0.01% (no source got worse by more than noise) |
+| Replies on the four suites, raw and guarded (2 × 257 turns) | **514 of 514 the same text** (exact 249 → 249, 252 → 252) |
+| Replies on 300 dev turns | **300 of 300 the same text** |
+
+The threshold was measured too. Keeping only tokens seen 100 times
+(106,212 rows) starts to cost English Wikipedia (+0.94% bits per character).
+At 20 (132,419 rows) the cost is still under 0.1%, but those tokens were
+seen in our counting sample only, so `--min-count 1` is the default: the
+cheapest setting that the evidence says is free.
+
+The trimmed `final` bundle is published next to the full one as
+`mustachio-e2b-trim.litertlm` in
+[osman-yahya/mustachio-e2b](https://huggingface.co/osman-yahya/mustachio-e2b).
+
+---
+
+## 9. The feast app's contract: `mustachio-app`
+
+```
+python -m mustachio appdata draft --name app --size 15000 --dev 600 --seed 11
+python -m mustachio appteacher --jobs ~/.feast-ai/mustachio/data/app/jobs.jsonl --tp 2 --kv-fp8   # GPU
+python -m mustachio appdata merge --name app
+python -m mustachio apptrain --run app-lora --mode lora --save-every 2500                  # GPU
+python -m mustachio apptrain --run app-freeze --mode freeze --freeze-layers 25 --lr 2e-5 --save-every 2500
+python -m mustachio appeval --adapter ~/.feast-ai/mustachio/runs/app-lora/adapter --suites suite,dev --limit 200
+python -m mustachio appeval --delta ~/.feast-ai/mustachio/runs/app-freeze/full --suites suite,dev --limit 200
+python -m mustachio export ~/.feast-ai/mustachio/runs/app-lora/adapter --name app-lora   # Linux: merge + convert
+python -m mustachio appeval --bundle ~/.feast-ai/mustachio/build/litert-app-lora/model.litertlm --suites suite,dev --limit 100
+python -m mustachio trim --bundle ~/.feast-ai/mustachio/build/litert-app-lora/model.litertlm
+python -m mustachio trim --compare <report of the full bundle> <report of the trimmed one>
+python -m mustachio install ~/.feast-ai/mustachio/build/litert-app-lora-trim/model.litertlm --activate   # agent mode "app"
+```
+
+Sections 2-7 trained a model on a contract this repository designed. The
+feast app then wrote down the one it serves (branch `mustachio-ai-memory`,
+3 Dec 2026), and a fine-tune cannot bridge the two:
+
+| | `final` (sections 2-7) | the app's contract |
+| --- | --- | --- |
+| Tools | 15, named after feast AI's registry | **16**, named and shaped by the app: 9 always, 7 more with memory on |
+| Referring to things | ids (`r_12`) from results | **codes** (`R1`, `F1`, `G1`, `L1`) from results or from lines the app adds to the message; a code the chat never contained is rejected |
+| Acting | a confirm-first send | **cards**: drafting, sharing and saving only show a card, the user presses Gönder or Kaydet |
+| The user's message | a `[ctx]` line | `(Şu an: …)`, `(Hafıza: …)` with memory, then code lines (`(2. sonuç: R2=…)`, `(Orası: …)`, `(Arkadaş kodları: …)`) |
+| Tools offered | all, static | a keyword selector picks a subset per message when memory is on |
+| Limits | | 3 sentences after a result, 3 tools per message, 2,048 tokens of context |
+| Static prompt | 1,454 tokens | 995 (memory off) / 1,745 (memory on, all 16) |
+
+The contract lives in `feast_ai/agent/contract.py` (prompt, tools, lines,
+the app's validator and reply check), shared by the generator, the
+evaluation and the TUI, so all three render the same string. What a message
+looks like to the model:
+
+```
+(Şu an: Perşembe 29 Ekim 2026, 20:00)
+(Hafıza: bugün 2026-10-29 Thu; geçmiş konuşmalardan)
+- alerji: yer fıstığı (2026-10-01 tarihinden beri)
+ikincisinin menüsünü atar mısın, Emre'ye de gönder
+(Arkadaş kodları: F1=Emre Yılmaz)
+(2. sonuç: R2=Bereket Döner)
+```
+
+→ `get_menu{ref:"R2"}`, the menu, `share_restaurant{ref:"R2", to:"F1"}`,
+the card, one sentence that says the card is waiting for the button.
+
+### Better examples: a world behind every conversation
+
+The first generator (section 3) wrote one request per template and invented
+a result per call. Its examples were right but thin: a result never had to
+agree with anything. `mustachio/appgen.py` keeps the rule that the label
+exists before the sentence, and builds every conversation inside a
+simulated neighbourhood (`feast_ai/agent/world.py`, `random_world`):
+34 restaurants with menus, hours, campaigns and posts, the user's friends,
+groups, saves, visits and tastes. Calls are **executed** against it, so:
+
+- a menu holds the dish the search found, "closed" matches the clock, a
+  walking time matches the distance, an empty result happens when the world
+  has nothing;
+- conversations **refer back**: "ikincisinin menüsü" gets the app's
+  `(2. sonuç: R2=…)` line, "oraya kaç dakika" gets `(Orası: …)`;
+- one message can need **up to three tools** ("en yakın pideciyi Kaan'a at":
+  search, then share the first result);
+- the **memory block** carries the user's diet and the app's resolution of a
+  date phrase (`'Geçen hafta' = 2026-10-19..2026-10-25`), which the labels
+  use;
+- turns that need **no tool** follow the contract: the time from the
+  `(Şu an: …)` line, an order or a reservation refused, an unknown friend or
+  restaurant said plainly;
+- every **reply** is written from that result: at most three sentences and
+  three names, never a code, never "gönderdim" after a card, never a dish the
+  user's diet rules out.
+
+**The teacher writes the Turkish, code decides what it may keep**
+(`mustachio/appteacher.py`). Gemma 4 31B (Google's QAT W4A16 checkpoint, on
+vLLM 0.34 over both RTX 5090s) rewrites each user message from an English
+description of the scenario, in one of six registers (casual 30%, hybrid
+Turkish-English 20%, clean 18%, ASCII-only 12%, rambling 10%, terse 10%), and
+rewrites each reply from the tool result. A user rewrite is kept only if
+every slot of the label is still in it (the dish, the place, the date phrase,
+the friend, the draft's text), it adds no condition the label lacks (a price
+word, "açık", a number, a name from nowhere), it stayed Turkish, and the
+teacher, asked separately and greedily, judges that it asks for exactly the
+described thing. A reply is kept only if the app's own reply check passes
+it, plus the facts check (`contract.fact_problems`): a clause that calls a
+place open, the nearest or the cheapest must match the result.
+
+| Data (`appdata draft --size 15000 --dev 600 --seed 11`) | |
+| --- | --- |
+| Conversations drafted | 15,600 (15,000 train, 600 dev), each in its own random world |
+| Dropped at the merge | 399 (a sentence within 60% word overlap of a suite sentence), 116 (a held-out entity the teacher brought in) |
+| Kept | **14,509 train, 576 dev**; 61,886 supervised assistant messages, 30,611 gold calls over all 16 tools (search_restaurants 10,571 … my_recommendations 342) |
+| User messages | 33,873: 21,187 rewritten by the teacher (casual 6,280, hybrid 4,500, clean 4,074, ASCII 2,566, terse 2,119, rambling 1,648), 12,686 left as the template wrote them |
+| Rewrites refused | 5,990 of 27,177 asked: 4,030 lost a word that carries an argument ("en yakın", "yürüyerek", restaurant vs dish), 1,045 judged by the teacher not to ask the described thing, 682 brought in a held-out name, 233 lost a slot value |
+| Replies | 32,332 rewritten by the teacher, 960 refused (a capitalised word not in the result such as "Özellikle" read as a name, a dish the user's diet rules out, an open/nearest/cheapest claim the result contradicts, not Turkish), 1,541 template sentences |
+| Tokens | 60,920 training samples (one per supervised message, history cut to the 2,048-token window for 7,588 and skipped for 973); 20.2 M tokens after the shared prompt, 1.76 M of them supervised (78 M counting the prompt every time) |
+
+A reading of the merged data: the comparatives the code does not check
+("daha yakın", "daha ucuz") hold in 634 of 669 clauses that name one place
+against the others the reply names; the 12 of the rest I read compare within
+a subset ("of the open ones") or use "daha uygun" for "more suitable". The
+teacher's taste shows: a fifth of the replies end in "afiyet olsun", and the
+hybrid register leans on "place" and "check eder misin".
+
+**Held out, as before.** `mustachio/appsuite.py` runs 51 conversations
+(76 turns, 68 gold calls, 13 turns with no tool) in the app's own sample
+neighbourhood (Kadıköy, Thursday 29 October 2026 20:00, the contract's
+examples): none of its restaurants, people, groups or places exists in any
+training world, and a training sentence that shares 60% of its words with a
+suite sentence drops its conversation. Each turn is judged on its calls (tool,
+arguments, codes, in order) and its reply (words it must and must not
+contain, plus the contract's reply check).
+
+### LoRA or freezing
+
+LoRA does not make the shipped model bigger: the adapter is merged
+(`W + BA`) before export, so the bundle has exactly the base model's
+parameters. What LoRA does change is *every* matrix it touches: all 35
+layers move off the values Google's quantisation-aware training left them
+at, and post-training int4 must re-quantise all of them (section 7 shows
+that this step is where a fine-tune can be lost). Freezing is the
+alternative that keeps most of the model exact:
+
+| | `--mode lora` | `--mode freeze --freeze-layers 25` |
+| --- | --- | --- |
+| Trained | rank-16 adapters on every attention and MLP projection | decoder layers 25-34 in full (fp32 master weights, bf16 compute) |
+| Unchanged, bit for bit | nothing once merged | embeddings, the per-layer embedding table, layers 0-24 |
+| Trainable parameters | 24.2 M | 649.7 M (layers 25-34 and the final norm) |
+| Saved | `adapter/` | `delta.safetensors` (the changed tensors only) |
+
+| One epoch, one RTX 5090 each, same data and order | `--mode lora` | `--mode freeze --freeze-layers 25` |
+| --- | --- | --- |
+| Learning rate | 2e-4 | 2e-5 |
+| Steps (up to 16 samples or 2,048 tokens past the prompt) | 12,431 | 12,431 |
+| Time | 65.3 min (0.30 s/step) | 43.8 min (0.20 s/step) |
+| Peak GPU memory | 23.6 GB | 23.3 GB |
+| Dev loss (2,349 targets, 0.930 before) | 0.143 | 0.170 |
+| Dev targets reproduced exactly, teacher-forced (6.1% before) | 54.3% | 53.5% |
+| of them calls (12.2% before) | 99.3% | 98.0% |
+
+Sentences are rarely reproduced word for word (9%: the teacher wrote them);
+the evaluation below judges them by the contract's checks instead.
+
+Freezing is a third faster per step: no gradient flows below layer 25.
+
+### Results
+
+Scored with `appeval`: the suite (76 turns, the sample world, the app's
+validator, retries and the 3-tool limit included) and dev (conversations
+from training's generator, never trained on; every supervised message in
+them, teacher-written sentences judged by the contract's checks, not word for
+word). bf16 is the trained weights on the GPU; the bundle is the int4
+`.litertlm` on LiteRT-LM's CPU backend.
+
+| | Suite pass | Dev, 100 conversations (380 targets) | of them calls | of them sentences |
+| --- | --- | --- | --- | --- |
+| Stock Gemma 4 E2B (Google's bundle, text-only) | 40.8% | 55.0% | 33.7% | 76.3% |
+| LoRA, bf16 | 94.7% | 98.9% | 99.5% | 98.4% |
+| freeze, bf16 | 93.4% | 98.9% | 98.9% | 98.9% |
+| **LoRA, bundle** (shipped) | **93.4%** | **98.9%** | **99.5%** | **98.4%** |
+| freeze, bundle | 94.7% | 97.6% | 97.9% | 97.4% |
+
+On the same 380 dev targets, quantisation changed 4 of LoRA's answers (2
+lost, 2 gained) and 7 of freeze's (6 lost, 1 gained). Freezing kept 25 of 35
+layers bit-identical and still lost more: its 10 trained layers moved in full
+rank, LoRA's 35 in rank 16. The suite is the opposite by one turn each way
+(76 turns: one turn is 1.3 points), so it cannot separate them; the choice is
+made on dev, as the quantisation recipe was, and **LoRA ships**. The bundle
+is the one section 7 builds (2,862 MB, `gemma4_mixed48_b32`), and the
+vocabulary trim of section 8 applies unchanged: on the
+app suite and the 100 dev conversations, **456 of 456 answers are the same**
+on the trimmed bundle (2,372 MB, 189,436 rows kept, the app data counted
+with the rest) as on the full one, and the same again between the GPU box's
+CPU and the dev machine's. The trimmed bundle is published as
+`mustachio-app.litertlm` in
+[osman-yahya/mustachio-app](https://huggingface.co/osman-yahya/mustachio-app)
+(the full one is kept locally only).
+
+What the shipped bundle still gets wrong on the suite (5 of 76):
+
+- **The diet on a menu** (2 of 3 diet turns): asked for a menu, it lists
+  Fıstıklı Baklava and, in the other turn, Fıstıklı Katmer to a user whose
+  memory says "alerji: yer fıstığı", the second time while saying it will
+  not recommend it ("Fıstık alerjin olduğu için Fıstıklı Katmer'i sana
+  önermiyorum"). On dev it holds in 20 of 22 sentences under a diet, and
+  one of the two misses is the same pattern: it names Cevizli Baklava to say
+  it will not recommend it to a user allergic to walnuts. The app's reply
+  check counts a mention and catches every one of these; whether the app should drop
+  ruled-out dishes from `get_menu`'s result before the model sees it is the
+  app's call (section 10).
+- **A dish taken for a restaurant type, and back** (2): "ali nazik yapan bi
+  yer" → `search_restaurants` instead of `search_dishes`, "canım iskender
+  çekti" → `search_dishes` instead of `search_restaurants`. Both run and the
+  answer is useful; the second is arguably as good as the gold.
+- **One argument too many** (1): "Geçen hafta Moda'da ne yemiştim" adds
+  `restaurant: "Moda"` to `my_visits`; the dates are right.
+
+No call was rejected by the app's validator on the suite or on dev (no
+unknown tool, no missing argument, no code that was never handed out), and no
+reply claimed a card had been sent. A suite turn took a median of 11.2 s on 8
+logical cores of the GPU box's CPU (prompts up to 1,906 tokens, tool round
+trips included); decoding is section 7's speed, same architecture and recipe.
+
+Two scoring fixes were made after the bf16 run and before the bundle runs, and
+the bf16 numbers above are re-scored with them from the saved answers (nothing
+regenerated): the suite applied the diet rule to every reply, so the one
+correct answer to "Emre bana ne göndermişti" (Adana Kebap) failed it, while
+the contract says *don't recommend* and training applies it to
+recommendations only (`contract.REPORTS` now exempts replies about visits,
+shares, posts and saves); and the dev split never checked the diet at all
+(it now uses the avoid lists the draft recorded, `appeval.dev_avoid`). The
+same bug was in the TUI, which exempted every dish the *reply* named, so its
+diet check could not fire.
+
+### Looped transformers: considered, not adopted
+
+A looped (recurrent-depth) transformer runs one block of layers several
+times with shared weights, buying depth without parameters. Two native
+looped families exist (Ouro 1.4B and 2.6B, pretrained on 7.7T tokens), and
+three ways to *retrofit* a loop into a pretrained model. The one paper on
+tool calling (Popescu et al., 2026) fine-tuned released retrofits of
+Llama-3.2-1B and OLMo-2-1B and reports BFCL (single turn) overall 21.4 →
+32.9 and 39.1 → 41.8 at a fixed depth of 8 loops, but API-Bank got worse
+(Llama's parse rate 55.3 → 43.4, OLMo's call accuracy 37.1 → 34.0).
+
+It does not fit this model, for four measured or stated reasons:
+
+1. **A phone decodes at memory bandwidth, and every loop re-reads its
+   block.** With the loop over half the depth, a token costs (1+T)/2 of a
+   base forward: 2.5× at 4 loops, 4.5× at 8 (Shapiro, 2026, also measures
+   latency rising linearly per loop). The bundle decodes at about 10 tok/s
+   on four desktop cores; with 4 to 8 loops that becomes 2 to 4 tok/s.
+2. **The retrofits that work were retrained on 26-52 B tokens** (McLeish et
+   al., 2025); this data is 20 M tokens past the shared prompt (78 M
+   counting the prompt every time), 300 to 2,500 times less. The cheap retrofit
+   (Shapiro, 0.5B, an identity first loop so that one loop *is* the base
+   model) was shown on synthetic chains only, and its author says general
+   reasoning "remains unproven". Trained to 32 loops, McLeish's model falls
+   from 26.6 to 5.6 on GSM8K when run with one.
+3. **Nothing covers Gemma 4 E2B's architecture.** None of the papers has
+   per-layer embeddings or cross-layer KV sharing (this model's upper layers
+   reuse the lower layers' keys and values), none says how the KV cache is
+   kept across loops at decode time, and LiteRT-LM and its converter export
+   a fixed graph with no loop.
+4. **It is not where the errors are.** The misses of sections 5 and 9 are a
+   word cut short, a dish read as a name, a wrong tool for a vague request:
+   wording, not depth of composition.
+
+The size-side cousin, Relaxed Recursive Transformers (shared layers plus a
+small per-loop LoRA to *shrink* a model), needs uptraining too; the
+vocabulary trim of section 8 removed 490 MB with no training at all.
+
+Sources: [Popescu et al., Looped Language Models Improve Compositional Tool
+Calling](https://arxiv.org/abs/2608.18171) ·
+[Shapiro, Retrofitting Recurrent Depth into a Pretrained Language
+Model](https://arxiv.org/html/2608.11233) ([code](https://github.com/mshapiro123/recurrent-qwen-svgd)) ·
+[McLeish et al., Teaching Pretrained Language Models to Think Deeper with
+Retrofitted Recurrence](https://arxiv.org/abs/2511.07384) ([code](https://github.com/mcleish7/retrofitting-recurrence)) ·
+[Ouro: Scaling Latent Reasoning via Looped Language Models](https://arxiv.org/abs/2510.25741) ·
+[Mixture-of-Recursions](https://arxiv.org/abs/2507.10524) ·
+[Relaxed Recursive Transformers](https://arxiv.org/abs/2410.20672) ·
+[Looped Language Models: A Survey and Meta-Analysis](https://www.preprints.org/manuscript/202610.1404).
+
+### The app mode in the TUI
+
+`python -m mustachio install <bundle> --activate` registers the bundle as
+`mustachio-app` and sets the agent mode `app` (`Settings.app_memory` turns
+the memory block and the seven memory tools on or off).
+`feast_ai/agent/appchat.py` plays the app's part on the contract's sample
+neighbourhood at the real clock time: it writes the lines around the user's
+text (friends by first name, "ikincisi", "orası", a venue it cannot find),
+picks the tools, checks every call with the app's validator before running
+it (one retry after a rejection, as the app allows, and at most three tools),
+and checks the sentence. It repairs nothing: a problem is shown under the
+reply and recorded in the session report, except the contract's own rule
+that a card's `say` sentence replaces a reply that claims the action was
+done.
+
+**The tool selector decides what the model can do.** With memory on, the app
+sends a keyword-chosen subset of the 16 tools, and a tool left out cannot be
+called. The suite and training always add the tools a turn needs, so they
+measure the model and never a selector miss. The TUI showed one: "geçen
+hafta nereye gitmiştim" matched no keyword, `my_visits` was not offered, and
+the model said, correctly, that it could not see the history.
+`contract.SELECTOR_RULES` is this repository's reading of the app's rules,
+not the app's Dart code: it offered the needed tools on 17 of the suite's 25
+memory turns with a call. Past-tense stems ("gittim", "yemiştim",
+"göndermiş", "önermiştin"), "bana göre" and a search alongside `get_menu`
+bring it to 25 of 25; they were written after seeing those misses, so that
+figure is not held out. Rerun with the widened selector (the subsets the TUI
+now sends), the shipped bundle passes 93.4% of the suite (the same five misses; the offered subset changed on 6 turns) and the stock
+model 40.8%, both as before. No retraining was needed: training already varies the
+offered subset. The app's own rules should be checked against the suite's
+memory sentences: on the phone, a miss there is an error no model can
+recover from.
+
+## 10. Open items, in order
+
+1. **The app's tool selector** (section 9). Check the app's Dart rules on the
+   suite's memory sentences; with memory on, a tool the selector leaves out
+   cannot be called by any model.
+2. **The diet on menus** (section 9: 2 of 3 suite turns, 2 of 22 dev
+   sentences). The app could drop the dishes a user's diet rules out from
+   `get_menu`'s result before the model sees it: the result's shape stays
+   the same, so no retraining. Or more menu-under-a-diet conversations in
+   the next data.
+3. **The retry.** The app allows one retry after its validator rejects a
+   call; no training conversation contains one. Nothing was rejected on the
+   suite or dev, so it has not been needed yet.
+4. **Close the speed gap.** Path B: Google's bundle (their trained
    quantisation) plus the LoRA as a runtime adapter
    (`LoraRankConfig`/`LoraConfig` exist; the adapter file format and training
    against the mobile-QAT base are unverified). Or QAT with the converter's
    block-wise scheme.
-2. **A phone.** Every number here is a desktop CPU with pinned cores. The
+5. **A phone.** Every number here is a desktop CPU with pinned cores. The
    feast AI budget profiles (and its RAM ceiling) apply to this engine too;
    the bundle has not been run on a device.
-3. **Real tools.** The TUI's tools are `mock.py`. Result shapes are a
+6. **Real tools.** The TUI's tools are `mock.py`. Result shapes are a
    contract between the app and the model (`mock.*_item`): changing a key
    means regenerating the data.
-4. **Trim the vocabulary** (section 1): still the lever that could halve the
-   download.
-5. **Real user logs** for what templates and a teacher cannot write, and a
+7. **Trim further, on a phone's corpus.** Section 8 keeps every token seen
+   once in 3.5 billion characters. Real typed messages from the app would
+   allow a higher threshold to be measured, not guessed.
+8. **Real user logs** for what templates and a teacher cannot write, and a
    suite nobody on the project wrote.
-6. **Replay cost.** When the guard turns a call into text, or the window
+9. **Replay cost.** When the guard turns a call into text, or the window
    moves, the whole chat is read again. LiteRT-LM has no call to append
    history without generating; a saved KV state per conversation would
    remove it.

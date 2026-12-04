@@ -232,6 +232,9 @@ class SettingsScreen(Screen):
                     allow_blank=False,
                 )
                 yield Static(AGENT_HELP, classes="field-help")
+                with Horizontal(classes="switch-row"):
+                    yield Label("App mode: memory on (7 more tools and the memory block)")
+                    yield Switch(id="app-memory")
                 yield Static(id="router-note", classes="field-help")
                 yield Label("Route threshold (cosine, below -> all tools)",
                             classes="field-label")
@@ -307,6 +310,7 @@ class SettingsScreen(Screen):
         self.query_one("#show-thinking", Switch).value = s.show_thinking
         self.query_one("#autosave", Switch).value = s.auto_save_sessions
         self.query_one("#agent-mode", Select).value = s.agent_mode
+        self.query_one("#app-memory", Switch).value = s.app_memory
         self.query_one("#router-threshold", Input).value = f"{s.router_threshold:g}"
         self.query_one("#router-margin", Input).value = f"{s.router_margin:g}"
         self.query_one("#direct-calls", Switch).value = s.direct_calls
@@ -461,6 +465,7 @@ class SettingsScreen(Screen):
         s.show_thinking = self.query_one("#show-thinking", Switch).value
         s.auto_save_sessions = self.query_one("#autosave", Switch).value
         s.agent_mode = str(self.query_one("#agent-mode", Select).value)
+        s.app_memory = self.query_one("#app-memory", Switch).value
         s.router_threshold = _float(
             self.query_one("#router-threshold", Input).value, s.router_threshold, 0.0, 1.0
         )

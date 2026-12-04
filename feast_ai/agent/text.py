@@ -37,6 +37,14 @@ def tr_lower(text: str) -> str:
     return text.replace("İ", "i").replace("I", "ı").lower()
 
 
+def tr_cap(text: str) -> str:
+    """First letter upper case the Turkish way ("ilk" -> "İlk", not "Ilk")."""
+    if not text:
+        return text
+    head = {"i": "İ", "ı": "I"}.get(text[0], text[0].upper())
+    return head + text[1:]
+
+
 def fold(text: str) -> str:
     """Lowercase the Turkish way, then strip diacritics."""
     return tr_lower(text).translate(_FOLD)
