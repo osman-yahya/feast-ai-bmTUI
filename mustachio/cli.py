@@ -115,6 +115,13 @@ def _cmd_trim(args: argparse.Namespace) -> int:
     return trim.main(args)
 
 
+def _cmd_window(args: argparse.Namespace) -> int:
+    from . import paths, window
+
+    paths.ensure_dirs()
+    return window.main(args)
+
+
 def _cmd_install(args: argparse.Namespace) -> int:
     from . import install
 
@@ -261,6 +268,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dry-run", action="store_true", help="choose the rows and stop")
     p.add_argument("--keep-work", action="store_true", help="keep the unpacked sections")
     p.set_defaults(func=_cmd_trim)
+
+    p = sub.add_parser("window", help="shrink a bundle's KV cache and prefill buffers (shapes only)")
+    p.add_argument("--bundle", required=True, help=".litertlm to edit")
+    p.add_argument("--out", help="output .litertlm (default: build/<name>-c<cache>-p<prefill>/model.litertlm)")
+    p.add_argument("--cache", type=int, default=2048,
+                   help="KV cache positions (default 2048, the app's context)")
+    p.add_argument("--prefill", type=int, default=512,
+                   help="tokens of the largest prefill signature (default 512)")
+    p.add_argument("--keep-work", action="store_true", help="keep the unpacked sections")
+    p.set_defaults(func=_cmd_window)
 
     p = sub.add_parser("install", help="register a .litertlm bundle with the feast AI TUI")
     p.add_argument("bundle", nargs="?", help="bundle path (default: build/litert-final)")

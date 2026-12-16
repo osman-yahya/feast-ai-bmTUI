@@ -54,6 +54,7 @@ python -m mustachio install --activate   # register the exported .litertlm, set 
 python -m mustachio appeval --bundle <app .litertlm> --suites suite,dev   # the app-contract model
 python -m mustachio install <app .litertlm> --activate   # registers mustachio-app, agent mode app
 python -m mustachio trim --bundle <.litertlm>             # vocabulary trim, lossless on Turkish + English
+python -m mustachio window --bundle <app .litertlm>       # 2,048-token cache + 512 prefill, shapes only (the app's file)
 python -m feast_ai bench mustachio-e2b --modes native,native-raw --suite kanka
 python -m pyflakes feast_ai mustachio/*.py   # the only static check in use (not mustachio/: it holds a .venv)
 ```
@@ -102,7 +103,7 @@ Never write weights, sessions or logs into the repo.
 
 ## mustachio essentials
 
-`python -m mustachio {inspect,strip,bundle,data,train,eval,teacher,export,install,trim,appdata,appteacher,apptrain,appeval}` from the git root. Read `mustachio/README.md` before changing it; the measured numbers and open items are there.
+`python -m mustachio {inspect,strip,bundle,data,train,eval,teacher,export,install,trim,window,appdata,appteacher,apptrain,appeval}` from the git root. Read `mustachio/README.md` before changing it; the measured numbers and open items are there.
 
 - **Environment:** `mustachio/.venv` (created with `--system-site-packages`, so it reuses the system torch; it adds peft, accelerate, litert-lm). `litert-torch` does not install on Windows.
 - **Four held-out suites, held out twice.** `mustachio/hybrid.py` is a suite like `suite.py`; `mustachio/blind.py` is generated from `blind_cards.py` by a teacher model that never saw the templates, and is scored once per final model, never tuned against. No training sentence may repeat or paraphrase a suite sentence, and no training slot value may be an entity a suite tests (`lexicon.HELD_OUT`). `python -m mustachio data` enforces both and refuses to build otherwise. Don't loosen the guards to get more data.
@@ -114,6 +115,8 @@ Never write weights, sessions or logs into the repo.
 - **Two models, two contracts.** `final` (`data`/`train`/`eval`, `mustachio-e2b`, agent mode `native`) is trained on feast AI's 15-tool contract. `app` (`appdata`/`appteacher`/`apptrain`/`appeval`, `mustachio-app`, agent mode `app`) is trained on the app's contract (`feast_ai/agent/contract.py`). App data is label-first inside a `random_world`, the teacher (Gemma 4 31B on vLLM) rewrites only user texts and replies, and `appdata merge` rebuilds the conversations from the draft's seed: it refuses to merge if the generator no longer rebuilds the drafted texts, so don't change `appgen.py` between a draft and its merge. Its held-out suite is `mustachio/appsuite.py` (the sample world; no training sentence within 60% word overlap, no sample entity anywhere in training).
 - **`apptrain --mode lora|freeze`.** LoRA is merged before export (no extra parameters on the phone) but moves every layer off its QAT values; `freeze` trains decoder layers ≥ `--freeze-layers` in full and keeps the embeddings, the per-layer table and the lower layers bit-identical, saved as `delta.safetensors` (`export` accepts either).
 - **The vocabulary trim** (`trim.py`, `tflite_edit.py`) cuts rows no Turkish/English text uses from the three vocabulary tables of a bundle, behind a `GATHER` so token ids do not change; it copies every kept row bit for bit and never touches the transformer. Verify every trimmed bundle with `trim --compare` on two eval reports (same text, turn by turn).
+- **The window edit** (`window.py`): the export fixes the KV cache length and the prefill signatures, and the runtime's `max_num_tokens` changes neither. `window` re-shapes the decoder (shapes and three metadata values only, every weight byte for byte). `--cache 2048 --prefill 512` took mustachio-app from 1,019 to 431 MB of private memory with the same answers; that file, `mustachio-app-c2048.litertlm` on Hugging Face, is what the feast app downloads. Such a bundle refuses a prompt longer than its cache. `litert-lm pack` stamps a fresh uuid and timestamp, so compare two builds section by section, not by sha256.
+- **On a GPU, float32 activations.** LiteRT-LM's float16 GPU default makes Gemma 4 miscopy digits and names past ~2,048 tokens (LiteRT-LM #3913, fixed by LiteRT #12954, which is in neither 0.19.1 nor the app's 0.18.0-h). The feast app defaults to the CPU and runs a GPU at fp32. Measured in `mustachio/README.md` section 10.
 - **Logits only where needed.** The output layer is 262,144 wide; compute it at supervised positions (training) or the last position (decoding), never over the whole 2,087-token prompt.
 
 ## Conventions

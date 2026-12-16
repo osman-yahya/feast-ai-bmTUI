@@ -20,7 +20,10 @@ agent mode `native`. `mustachio-app` (section 9) is trained on the feast
 app's own contract (16 tools, codes the app hands out, cards instead of
 actions, a memory block) and runs in agent mode `app`: it passes 93.4% of
 the app's held-out suite where the stock model passes 40.8%. Both ship with
-the vocabulary trim of section 8 (2.37 GB, answers unchanged).
+the vocabulary trim of section 8 (2.37 GB, answers unchanged). The app
+downloads `mustachio-app` with the 2,048-token window of section 10 (590 MB
+less memory, the same answers); section 10 also covers what the phones
+showed.
 
 ```
 python -m mustachio inspect google/gemma-4-E2B-it-qat-mobile-transformers   # what is in a checkpoint
@@ -33,6 +36,7 @@ python -m mustachio eval --adapter ~/.feast-ai/mustachio/runs/final/adapter --su
 python -m mustachio export ~/.feast-ai/mustachio/runs/final/adapter --name final   # Linux: merge + convert
 python -m mustachio eval --bundle ~/.feast-ai/mustachio/build/litert-final/model.litertlm --guard
 python -m mustachio install --activate  # register the bundle with the feast AI TUI, agent mode native
+python -m mustachio window --bundle <app .litertlm>   # 2,048-token cache, 512-token prefill: shapes only
 ```
 
 Run from the git root. `mustachio/requirements.txt` lists what `train`, `eval`
@@ -720,7 +724,7 @@ What the shipped bundle still gets wrong on the suite (5 of 76):
   it will not recommend it to a user allergic to walnuts. The app's reply
   check counts a mention and catches every one of these; whether the app should drop
   ruled-out dishes from `get_menu`'s result before the model sees it is the
-  app's call (section 10).
+  app's call (section 11).
 - **A dish taken for a restaurant type, and back** (2): "ali nazik yapan bi
   yer" → `search_restaurants` instead of `search_dishes`, "canım iskender
   çekti" → `search_dishes` instead of `search_restaurants`. Both run and the
@@ -843,36 +847,203 @@ offered subset. The app's own rules should be checked against the suite's
 memory sentences: on the phone, a miss there is an error no model can
 recover from.
 
-## 10. Open items, in order
+## 10. On the phone: the GPU, memory and the app's own loop
 
-1. **The app's tool selector** (section 9). Check the app's Dart rules on the
-   suite's memory sentences; with memory on, a tool the selector leaves out
-   cannot be called by any model.
-2. **The diet on menus** (section 9: 2 of 3 suite turns, 2 of 22 dev
+The feast app reported three problems with `mustachio-app` on phones: worse
+answers than this README's numbers, a broken GPU mode, and crashes for
+memory on several iPhones and Androids. Four parallel investigations
+(2026-12-15/16) reproduced them on the desktop, with Python LiteRT-LM 0.19.1
+and with the app's own build, 0.18.0-h. Their reports are in
+`~/.feast-ai/mustachio/runs/fanout-2026-12-16/`. They found one cause in the
+runtime, one in the app's defaults, one in the export and two small ones in
+the app's code, and none in the trained weights.
+
+**The GPU: float16 activations.** LiteRT-LM runs a GPU at float16 by
+default. Gemma 4's decoder casts the INT32 position to float before RoPE, and
+at float16 a position past ~2,048 is no longer exact, so the model miscopies
+digits and names. The test: 25 of `appeval`'s prompts, asked after two earlier
+conversations (1,772-2,658 tokens), greedy, WebGPU on an RTX 5070:
+
+| | Identical to the CPU | Wrong call | A number the prompt never had |
+| --- | --- | --- | --- |
+| GPU float16 | 12 of 25 | 2 (`max_price:40` for 400) | 4 of 25 |
+| GPU float32 | 24 of 25 | 0 | 0 of 25 |
+
+- **Where it fails:** all eight wrong float16 outputs came from prompts over
+  2,048 tokens.
+- **Not our model:** Google's own bundle fails the same way, and the trimmed
+  and untrimmed bundles give the same bytes. The fine-tune, the recipe and the
+  trim are not the cause.
+- **Upstream:** it is LiteRT-LM #3913, fixed by LiteRT #12954 (merged
+  2026-12-10). Neither runtime has the fix.
+- **Cost of the fix:** float32 takes +2.99-3.08 GB of GPU memory for this
+  bundle, against +2.08-2.10 GB at float16.
+
+**Memory: the GPU-first default.** The app tried the GPU first. On a phone,
+GPU memory is app memory: iOS counts Metal buffers in `phys_footprint`.
+
+| Backend | Counted memory |
+| --- | --- |
+| GPU, float16 | ~2.8 GB (485 MB private + 2,162 MB dedicated + 182 MB shared, on the desktop card) |
+| GPU, float32 | ~3.7 GB |
+| CPU | ~1.0 GB private: 989 MB warm, 1,141 MB on the load that builds the XNNPack cache |
+
+A 4 GB iPhone allows an app about 2.1 GB. The app was killed during the GPU
+load, before its CPU fallback could run.
+
+**What the bundle dirties, and the window edit.** On a 1,929-token prompt
+the CPU holds 1,019 MB of private memory:
+
+- 690 MB of `prefill_1024`'s activation buffers;
+- 151 MB of fp32 KV cache for 4,096 positions.
+
+Both sizes are fixed by the export (`export.py`: `CACHE_LENGTH = 4096`,
+`--prefill_lengths=128,1024`). The app's `max_num_tokens=2048` changes neither
+(measured). `python -m mustachio window` (`window.py`) re-shapes the decoder to
+a 2,048-token cache and a 512-token prefill without touching a weight:
+
+| CPU, 4 threads, 1,929-token prompt | Original | `--cache 2048 --prefill 512` |
+| --- | ---: | ---: |
+| Private memory, 0.19.1 | 1,018-1,021 MB | 425-432 MB |
+| Working set, 0.19.1 | 2,443-2,446 MB | 1,850-1,857 MB |
+| Private memory, the app's 0.18.0-h | 1,014-1,017 MB | 423-425 MB |
+| Prefill / decode, paired runs | 1× | ~1.2× |
+| App suite | 93.4% | 93.4%, 76 of 76 replies identical |
+| Dev (380 targets) | 98.9% | 98.9%, 377 of 380 replies identical |
+
+- **The 3 dev differences:** all are prompts at the 2,048-token edge. The
+  original stops at the same place when it runs with the app's window.
+- **Where it ships:** on Hugging Face as `mustachio-app-c2048.litertlm`. It
+  is the file the app downloads since 2026-12-16.
+- **Reproducible:** `window` rebuilt it from the installed bundle. The result
+  matches the published file in every byte except 41 that `litert-lm pack`
+  stamps (a fresh uuid and the time).
+
+What it leaves:
+
+- **The 1,247 MB XNNPack cache.** It is clean and file-backed. Google's is
+  788 MB: its QAT decoder has int2 MLPs and output layer and no block scales.
+  Only training can close that ~460 MB gap.
+- **The per-layer embedding table.** It is only mapped: 6 MB resident.
+
+**The app's loop.** The parts that match:
+
+- **Input:** the first message reaches the model byte-identical to training
+  (5 of 5 rendered prompts).
+- **Sampling:** the app's sampler (T 0.4, top-k 40, top-p 0.95) and its
+  always-on constrained decoding changed no call. Six full suite runs all
+  scored 93.4%, with the same calls on 76 of 76 turns.
+
+Two gaps in the app's code did matter, and both are fixed in the app:
+
+- **The selector:** with memory on, it left out the needed tool on 3 of the
+  suite's 25 memory turns ("geçen hafta nerede yedim", "bana göre bi yer
+  öner"). It now covers 25 of 25. That figure is not held out: the stems were
+  written after the misses.
+- **`(Orası: …)`:** it followed the first restaurant the answer named.
+  Training uses the restaurant the last tool ran on.
+
+One part is untrained but measured harmless on the suite. When the app
+reopens a conversation, it carries the last turns as one
+`(Önceki konuşma: …)` block. With it, 24 of 25 follow-up turns pass, as in
+the eval; without it, 23.
+
+**What the app changed** (feast-mobile, branch `fanout/merged`):
+
+- **Backend:** CPU by default. The GPU runs only when picked: one attempt, at
+  float32, with no fallback.
+- **Memory check:** before every load it reads the free memory (iOS
+  `os_proc_available_memory`, Android `availMem − threshold`). If the model
+  does not fit, it refuses and shows both figures, instead of being killed.
+- **Release:** the model is released when the chat closes with under 600 MB
+  free.
+- **Caches:** LiteRT-LM's caches are deleted with the model.
+- **Window:** fixed at 2,048 tokens.
+
+**Checked end to end in the app's own loop.** The app's live harness ran
+both bundles (`test/live/mustachio_live_test.dart` on the merged branch).
+The setup:
+
+- **The app's code:** its `AgentLoop`, tools, selector and validator.
+- **Runtime:** LiteRT-LM 0.18.0-h on Windows, CPU, greedy, context 2,048.
+- **Conversations:** the 17 in the app's own quality suite that follow up or
+  end in a card, 43 messages. 38 of the 43 reopened the conversation; the
+  longest prompt was 1,508 tokens.
+
+The results:
+
+- **Same answers:** all 43 answers were the same text with the same calls.
+- **Same score:** both bundles passed 37 of 43 messages.
+- **Speed:** the median message took 10.0 s on the original and 8.2 s on the
+  2,048-token bundle (sequential runs, not paired).
+
+The 6 misses are the model's, the same in both:
+
+- asked the price of a dish at a restaurant that does not serve it, it
+  listed the menu instead of saying so;
+- a place search dropped the earlier "mantı", and the menu after it was the
+  wrong place's;
+- two drafts left out what the user added (the place, the time);
+- after "Gönderdin mi?" it wrote the draft again.
+
+## 11. Open items, in order
+
+1. **Train on what the app sends now** (section 10). The app added things
+   after the contract snapshot, and the model never saw them:
+   - the `(Önceki konuşma: …)` block it carries into a reopened conversation;
+   - hint lines and notes such as `(En yakını: …)`;
+   - result keys such as `asked`, `cheapest` and `place`;
+   - its memory-block wording;
+   - the retry after a rejected call (no training conversation has one;
+     nothing was rejected on the suite or dev, so it was never needed).
+
+   They measured harmless or were not measured. The next data should contain
+   them, and the 6 misses of the app's own quality suite (section 10): a dish
+   carried across a follow-up, a draft edited after it was written.
+2. **The app's tool selector** (sections 9 and 10). The app now offers the
+   needed tool on 25 of the suite's 25 memory turns. That figure is not held
+   out. `appeval` always adds the gold tools, so it never counts a selector
+   miss. It should, and `contract.SELECTOR_RULES` should follow the app's
+   Dart rules.
+3. **The diet on menus** (section 9: 2 of 3 suite turns, 2 of 22 dev
    sentences). The app could drop the dishes a user's diet rules out from
    `get_menu`'s result before the model sees it: the result's shape stays
    the same, so no retraining. Or more menu-under-a-diet conversations in
    the next data.
-3. **The retry.** The app allows one retry after its validator rejects a
-   call; no training conversation contains one. Nothing was rejected on the
-   suite or dev, so it has not been needed yet.
-4. **Close the speed gap.** Path B: Google's bundle (their trained
+4. **Close the speed and cache gap.** Path B: Google's bundle (their trained
    quantisation) plus the LoRA as a runtime adapter
    (`LoraRankConfig`/`LoraConfig` exist; the adapter file format and training
    against the mobile-QAT base are unverified). Or QAT with the converter's
-   block-wise scheme.
-5. **A phone.** Every number here is a desktop CPU with pinned cores. The
-   feast AI budget profiles (and its RAM ceiling) apply to this engine too;
-   the bundle has not been run on a device.
-6. **Real tools.** The TUI's tools are `mock.py`. Result shapes are a
+   block-wise scheme. Either would also remove most of the 460 MB by which
+   our XNNPack cache exceeds Google's (section 10).
+5. **A phone.** Every number here is from a desktop, with pinned cores:
+   - the window edit;
+   - the app's memory check;
+   - the GPU fix.
+
+   The feast AI budget profiles (and its RAM ceiling) apply to this engine
+   too, but no bundle has run on a device yet. The first phone run should
+   record what the system counts at the first long turn: iOS
+   `phys_footprint`, Android PSS.
+6. **The GPU at float16 again.** Two routes would let `GpuSupport` drop
+   float32, which costs ~0.9 GB and ~45% of prefill speed:
+   - a LiteRT-LM release in the app's package that includes LiteRT #12954;
+   - a re-export whose RoPE position is exact at float16.
+
+   Before switching, rerun the long-prompt and copy tests at float16.
+7. **`appeval`'s window.** It runs bundles at `max_num_tokens=4096`
+   (`appeval.py:123`), while the app runs 2,048 tokens. It can therefore
+   score a turn the app cannot run: 1 of 380 dev turns. Setting it to
+   `contract.CONTEXT_TOKENS` would match the app.
+8. **Real tools.** The TUI's tools are `mock.py`. Result shapes are a
    contract between the app and the model (`mock.*_item`): changing a key
    means regenerating the data.
-7. **Trim further, on a phone's corpus.** Section 8 keeps every token seen
+9. **Trim further, on a phone's corpus.** Section 8 keeps every token seen
    once in 3.5 billion characters. Real typed messages from the app would
    allow a higher threshold to be measured, not guessed.
-8. **Real user logs** for what templates and a teacher cannot write, and a
+10. **Real user logs** for what templates and a teacher cannot write, and a
    suite nobody on the project wrote.
-9. **Replay cost.** When the guard turns a call into text, or the window
+11. **Replay cost.** When the guard turns a call into text, or the window
    moves, the whole chat is read again. LiteRT-LM has no call to append
    history without generating; a saved KV state per conversation would
    remove it.
