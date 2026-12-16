@@ -888,8 +888,10 @@ GPU memory is app memory: iOS counts Metal buffers in `phys_footprint`.
 | GPU, float32 | ~3.7 GB |
 | CPU | ~1.0 GB private: 989 MB warm, 1,141 MB on the load that builds the XNNPack cache |
 
-A 4 GB iPhone allows an app about 2.1 GB. The app was killed during the GPU
-load, before its CPU fallback could run.
+A 4 GB iPhone allows an app about 2.1 GB. The GPU load alone is over that
+limit, so the app would be ended before its CPU fallback could run. This is
+inferred from the desktop measurements and the reported limits; no device log
+shows it yet.
 
 **What the bundle dirties, and the window edit.** On a 1,929-token prompt
 the CPU holds 1,019 MB of private memory:

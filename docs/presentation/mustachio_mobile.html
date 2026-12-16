@@ -1,0 +1,837 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mustachio on the phone</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* A 1280x720 stage scaled to the window, in the format of mustachio_app.html: each slide
+   is a clip, the animation explains the mechanism and a subtitle names the current step.
+   Every number is from the fan-out reports of 2026-12-16 (~/.feast-ai/mustachio/runs/
+   fanout-2026-12-16: gpu, memrt, memmodel, parity) and mustachio/README.md section 10;
+   every sample is real output of the bundles. */
+:root{
+  color-scheme: light;
+  --paper:#f5f7fc; --card:#ffffff; --ink:#1d2440; --muted:#5a6280; --faint:#8e95ad; --line:#dde2ee;
+  --direct:#2a78d6; --active:#eb6834; --classes:#1baf7a; --decision:#eda100; --active2:#e87ba4;
+  --hier:#6250d6; --routed:#008300;
+  --direct-t:#dcebfb; --active-t:#fde4d8; --classes-t:#d6f3e7; --decision-t:#fdeec9; --active2-t:#fbe3ec;
+  --hier-t:#e5e1fa; --routed-t:#d9efd9;
+  --ok:#0f7a4a; --ok-t:#dcf3e6; --bad:#c62e2e; --bad-t:#fbe2e1;
+  --display:"Fredoka","Segoe UI","Trebuchet MS",system-ui,sans-serif;
+  --body:"Nunito","Segoe UI",system-ui,-apple-system,sans-serif;
+  --mono:"JetBrains Mono","Cascadia Mono",Consolas,ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:16px/1.45 var(--body);overflow:hidden}
+#viewport{position:fixed;inset:0 0 58px 0;display:flex;align-items:center;justify-content:center}
+#stage{position:relative;width:1280px;height:720px;flex:none;transform-origin:center center;
+  background:radial-gradient(circle at 1px 1px,#dfe4f0 1.2px,transparent 1.3px) 0 0/26px 26px,var(--paper);border-radius:18px;overflow:hidden}
+.slide{position:absolute;inset:0;display:none}
+.slide.on{display:block}
+.abs{position:absolute}
+
+/* ---------- type ---------- */
+h1,h2,h3{font-family:var(--display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+h1{font-size:62px;line-height:1.02;font-weight:700}
+h2{font-size:40px;line-height:1.05;font-weight:600;margin-top:8px}
+h3{font-size:19px;font-weight:600}
+.head{position:absolute;left:64px;top:34px}
+.kicker{display:inline-flex;align-items:center;gap:8px;font:700 13px/1 var(--body);letter-spacing:.08em;text-transform:uppercase;
+  padding:7px 12px;border:2.5px solid var(--ink);border-radius:999px;background:var(--k,#fff)}
+.kicker i{width:10px;height:10px;border-radius:50%;background:var(--kc,var(--ink));border:2px solid var(--ink)}
+.lbl{position:absolute;font:700 13px/1.25 var(--body);color:var(--muted);white-space:nowrap}
+.lbl b{color:var(--ink);font:600 22px var(--display)}
+.big{font:600 26px/1 var(--display);color:var(--ink)}
+.note{position:absolute;font:600 14px/1.4 var(--body);color:var(--muted)}
+.mono{font-family:var(--mono)}
+
+.subs{position:absolute;left:0;right:0;top:640px;height:46px;display:grid;place-items:center;pointer-events:none}
+.subs span{grid-area:1/1;font:700 19px/1 var(--body);color:#fff;background:var(--ink);padding:12px 20px;border-radius:999px;white-space:nowrap}
+.badges{position:absolute;right:64px;top:44px;display:flex;gap:10px}
+.bdg{background:#fff;border:3px solid var(--ink);border-radius:14px;box-shadow:3px 3px 0 var(--ink);padding:6px 12px;text-align:center;min-width:104px}
+.bdg b{display:block;font:700 24px/1.1 var(--display);color:var(--c,var(--ink))}
+.bdg span{display:block;font:700 11px/1.2 var(--body);color:var(--muted);letter-spacing:.03em}
+
+/* ---------- cartoon objects ---------- */
+.card{position:absolute;background:var(--card);border:3px solid var(--ink);border-radius:16px;box-shadow:5px 5px 0 var(--ink)}
+.card.pad{padding:14px 16px}
+.card .t{font:800 12px/1.2 var(--body);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.card .s{font:600 13.5px/1.35 var(--body);color:var(--muted);margin-top:6px}
+.char{position:absolute}
+.char svg{display:block;overflow:visible}
+.phone{position:absolute;width:230px;height:450px;border:4px solid var(--ink);border-radius:36px;background:#fff;box-shadow:6px 6px 0 var(--ink);overflow:hidden}
+.phone .notch{position:absolute;top:9px;left:50%;width:70px;height:15px;margin-left:-35px;background:var(--ink);border-radius:10px}
+.phone .pbar{padding:34px 14px 8px;font:700 16px var(--display);border-bottom:2.5px solid var(--line)}
+.phone .pbar::after{content:".";color:var(--active)}
+.phone .chat{padding:10px;display:flex;flex-direction:column;gap:8px}
+.bub{max-width:88%;padding:7px 10px;border-radius:14px;font-size:13.5px;line-height:1.35;border:2px solid var(--ink);background:var(--direct-t)}
+.bub.me{align-self:flex-end;border-bottom-right-radius:4px}
+.bub.abs{max-width:none;white-space:nowrap;border-bottom-right-radius:4px}
+.bub.ai{background:#fff;border-bottom-left-radius:4px}
+.bub .row{font:600 11.5px/1.3 var(--mono);padding:3px 0;border-bottom:1.5px dashed var(--line);color:var(--muted)}
+.phone.sm .chat{gap:6px;padding:8px 10px}
+.phone.sm .bub{font-size:12.5px;padding:6px 9px}
+.phone.sm .bub .row{font-size:10.5px}
+.phone.xs .chat{gap:5px;padding:8px 10px}
+.phone.xs .bub{font-size:12px;padding:5px 8px;line-height:1.32}
+.phone.xs .bub .row{font-size:10px;padding:2px 0}
+.sep{align-self:center;font:800 10px/1 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--faint);padding:2px 0}
+/* the card the app draws for draft/share/save: the user presses the button */
+.rcard{display:flex;align-items:center;justify-content:space-between;gap:8px;border:2px solid var(--ink);border-radius:10px;background:var(--paper);padding:5px 7px;margin:5px 0;font:800 11.5px/1.2 var(--body)}
+.rcard .btn{flex:none;font:800 11px/1 var(--body);color:#fff;background:var(--ok);border:2px solid var(--ink);border-radius:7px;padding:5px 8px}
+.chip{position:absolute;white-space:nowrap;font:600 13px/1 var(--mono);padding:8px 11px;background:#fff;border:2.5px solid var(--ink);border-radius:10px;box-shadow:3px 3px 0 var(--ink)}
+.chip.ok{background:var(--ok-t)}
+.chip.ok::after{content:" ✓";color:var(--ok);font-weight:700}
+.chip.no{background:var(--bad-t)}
+.chip.no::after{content:" ✗";color:var(--bad);font-weight:700}
+.chip.st{position:static}
+.tag{position:absolute;white-space:nowrap;font:800 11px/1 var(--body);letter-spacing:.06em;text-transform:uppercase;padding:6px 9px;border-radius:999px;border:2px solid var(--ink);background:#fff}
+.stamp{position:absolute;font:800 14px/1 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--bad);border:3px solid var(--bad);border-radius:8px;padding:6px 9px;background:rgba(255,255,255,.92);transform:rotate(-8deg);white-space:nowrap}
+.traveler{position:absolute;left:0;top:0;offset-anchor:center;offset-rotate:0deg;offset-distance:100%;opacity:0;z-index:6}
+.callcard{position:absolute;font:600 14px/1.35 var(--mono);background:#fff;border:3px solid var(--ink);border-radius:12px;padding:11px 13px;box-shadow:4px 4px 0 var(--ink);white-space:nowrap}
+.caret::after{content:"▍";animation:caret .9s steps(1) infinite;color:var(--muted)}
+.outbox{position:absolute;background:#fff;border:3px solid var(--ink);border-radius:14px;box-shadow:5px 5px 0 var(--ink);padding:12px 16px;font:600 18px/1.5 var(--mono)}
+.hb{display:grid;grid-template-columns:70px 1fr 40px;align-items:center;gap:8px;margin:7px 0}
+.hb .k{font-size:13px;font-weight:700;color:var(--muted)}
+.hb .v{font:700 16px var(--display);font-variant-numeric:tabular-nums;text-align:right}
+.hb .bt{height:18px;border:2.5px solid var(--ink);border-radius:7px;background:#fff;overflow:hidden}
+.hb .bt i{display:block;height:100%;width:var(--w);background:var(--c)}
+.panel{position:absolute;background:#fff;border:3px solid var(--ink);border-radius:16px;box-shadow:5px 5px 0 var(--ink);padding:12px 16px}
+.panel h3{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.panel h3 small{font:600 12px var(--body);color:var(--faint);white-space:nowrap}
+.rrow{display:grid;grid-template-columns:var(--kw,150px) 1fr 64px;gap:10px;align-items:center;margin-top:10px}
+.rrow .k{font-size:13px;font-weight:700;display:flex;align-items:center;gap:7px;white-space:nowrap}
+.rrow .k i{width:11px;height:11px;border-radius:50%;border:2px solid var(--ink);flex:none}
+.rrow .bt{height:20px;border-radius:6px;background:#eef1f8;overflow:hidden;border:2px solid var(--ink)}
+.rrow .bt i{display:block;height:100%;width:var(--w);background:var(--c)}
+.rrow .v{font:700 16px var(--display);text-align:right;font-variant-numeric:tabular-nums}
+.rsep{margin-top:10px;font:800 11px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--faint);border-top:2px dashed var(--line);padding-top:8px}
+/* two bars per row: stock (blue) above, mustachio-app (green) below */
+.prow{display:grid;grid-template-columns:var(--kw,170px) 1fr 58px;grid-template-rows:auto auto;column-gap:10px;row-gap:4px;align-items:center;margin-top:9px}
+.prow .k{grid-row:1/3;font-size:13px;font-weight:700;line-height:1.2}
+.prow .bt{height:13px;border-radius:5px;background:#eef1f8;overflow:hidden;border:2px solid var(--ink)}
+.prow .bt i{display:block;height:100%;width:var(--w);background:var(--c)}
+.prow .v{font:700 14px/1 var(--display);text-align:right;font-variant-numeric:tabular-nums}
+.legend{display:flex;gap:14px;margin-top:6px;font:700 12px var(--body);color:var(--muted)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:50%;border:2px solid var(--ink);margin-right:5px;vertical-align:-1px}
+.drow{display:grid;grid-template-columns:96px 1fr 92px;gap:8px;align-items:center;height:19px;margin-top:2px}
+.drow .k{font:700 12.5px var(--body);white-space:nowrap}
+.drow .v{font:700 12.5px var(--display);text-align:right;white-space:nowrap}
+.crow{display:grid;grid-template-columns:1fr 44px 18px 44px;gap:6px;align-items:center;margin-top:3px;font:700 13px/1.2 var(--body)}
+.crow .a{font:700 16px var(--display);text-align:right;color:var(--direct)}
+.crow .b{font:700 16px var(--display);text-align:right;color:var(--ok)}
+.crow .b.worse{color:var(--bad)}
+.crow .ar{color:var(--faint);text-align:center}
+.take{position:absolute;width:560px;height:150px;background:#fff;border:3px solid var(--ink);border-radius:16px;box-shadow:5px 5px 0 var(--ink);padding:16px 18px 14px 82px}
+.take .badge{position:absolute;left:18px;top:18px;width:46px;height:46px;border-radius:12px;border:3px solid var(--ink);background:var(--c)}
+.take .who{font:800 12px var(--body);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.take h3{font-size:22px;margin-top:2px}
+.take .nums{display:flex;gap:18px;margin-top:10px}
+.take .nums b{font:700 22px var(--display)}
+.take .nums span{display:block;font:700 11.5px var(--body);color:var(--muted)}
+.nexts{position:absolute;left:64px;top:510px;display:flex;gap:12px;flex-wrap:wrap;width:1152px;align-items:center}
+.nexts .chip{position:static;font-family:var(--body);font-weight:700}
+.srow{position:absolute;left:64px;display:flex;align-items:center;gap:14px;width:1160px}
+.srow .bub{flex:none;max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom-right-radius:4px}
+.srow .chip{position:static;flex:none;font-size:12px}
+.srow .tag{position:static;flex:none;min-width:74px;text-align:center}
+.srow .why{font:700 12.5px var(--body);color:var(--bad);white-space:nowrap}
+a.hf{display:inline-flex;align-items:center;gap:8px;margin-top:22px;font:700 14px var(--body);color:var(--ink);text-decoration:none;
+  padding:8px 13px;border:2.5px solid var(--ink);border-radius:10px;background:var(--decision-t);box-shadow:3px 3px 0 var(--ink)}
+a.hf:focus-visible{outline:3px solid var(--direct);outline-offset:2px}
+
+/* the message as the model reads it: the app's lines around the user's words */
+.msg{position:absolute;background:#fff;border:3px solid var(--ink);border-radius:14px;box-shadow:5px 5px 0 var(--ink);padding:10px 16px;font:600 14px/1.8 var(--mono)}
+.msg .ln{display:block;white-space:nowrap;color:var(--muted)}
+.msg .ln.usr{color:var(--ink)}
+.msg .ln.usr span{background:var(--direct-t);border-radius:4px;padding:1px 5px}
+.msg .ln.code span{background:var(--decision-t);border-radius:4px;padding:1px 4px;color:var(--ink)}
+/* tool tiles */
+.tiles{display:grid;gap:9px;margin-top:10px}
+.tile{border:2.5px solid var(--ink);border-radius:10px;background:#fff;padding:7px 10px}
+.tile b{display:block;font:600 13px/1.25 var(--mono)}
+.tile span{display:block;font:600 12px/1.3 var(--body);color:var(--muted);margin-top:3px}
+.tile.cardonly{background:var(--active2-t)}
+.tile.cardonly b::after{content:"card";margin-left:7px;font:800 9.5px/1 var(--body);letter-spacing:.06em;text-transform:uppercase;padding:2px 6px;border:1.5px solid var(--ink);border-radius:999px;background:#fff;vertical-align:2px}
+/* a comparison table: label | left model | right model */
+.cmp{position:absolute;display:grid;grid-template-columns:var(--c1,190px) 1fr 1fr;border:3px solid var(--ink);border-radius:16px;box-shadow:5px 5px 0 var(--ink);background:#fff;overflow:hidden}
+.cmp>div{padding:8px 12px;border-top:2px solid var(--line);font:600 13.5px/1.35 var(--body)}
+.cmp>div:nth-child(3n+2),.cmp>div:nth-child(3n+3){border-left:2px solid var(--line)}
+.cmp>.h{border-top:0;font:800 12px/1.2 var(--body);letter-spacing:.07em;text-transform:uppercase;padding:11px 12px}
+.cmp>.k{font-weight:800;color:var(--muted);font-size:12.5px}
+.cmp code{font:600 12.5px var(--mono)}
+#cmp7>div{padding:13px 14px;font-size:14.5px}
+#cmp7>.k{font-size:13px}
+#cmp7>.h{padding:13px 14px}
+/* samples: same message, two models */
+.smp{position:absolute;width:360px;height:244px;background:#fff;border:3px solid var(--ink);border-radius:16px;box-shadow:5px 5px 0 var(--ink);padding:11px 13px;display:flex;flex-direction:column;gap:7px}
+.smp>.bub{align-self:flex-end;font-size:13px;max-width:100%}
+.ans{border:2px solid var(--ink);border-radius:10px;padding:5px 9px;font:600 12px/1.35 var(--body)}
+.ans .who{display:block;font:800 10px/1.3 var(--body);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.ans code{display:block;font:600 11px/1.35 var(--mono);overflow-wrap:anywhere;color:var(--ink)}
+.ans.st{background:var(--bad-t)}
+.ans.ap{background:var(--ok-t)}
+.ans .why{color:var(--bad);font-weight:800}
+.bigbtn{position:absolute;font:700 26px/1 var(--display);color:#fff;background:var(--ok);border:3px solid var(--ink);border-radius:14px;box-shadow:4px 4px 0 var(--ink);padding:14px 22px}
+
+/* ---------- animation primitives (run while the slide has .play) ---------- */
+.play .an{animation-duration:var(--t,.6s);animation-delay:var(--d,0s);animation-fill-mode:both;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+.play .pop{animation-name:pop;animation-timing-function:cubic-bezier(.3,1.55,.5,1)}
+.play .rise{animation-name:rise}
+.play .fade{animation-name:fade}
+.play .fly{animation-name:fly}
+.play .capio{animation-name:capio;animation-timing-function:linear}
+.play .caplast{animation-name:caplast}
+.play .travel{animation-name:travel;animation-timing-function:cubic-bezier(.45,0,.35,1)}
+.play .grow{animation-name:grow;transform-origin:left center}
+.play .stamp.an{animation-name:stamp;animation-timing-function:cubic-bezier(.3,1.6,.5,1)}
+.play .draw{animation-name:draw;stroke-dasharray:var(--len);stroke-dashoffset:0}
+.play .think .bulb{animation:bulb .42s ease-in-out var(--bd,2s) 7 alternate}
+.play .writes .arm-r{animation:scribble .22s ease-in-out var(--wd,3s) 8 alternate;transform-box:fill-box;transform-origin:0 0}
+.play .press{animation:press .5s ease-in-out var(--pd,6s) 2 alternate}
+.robot .eyes{transform-box:fill-box;transform-origin:center;animation:blink 3.8s infinite}
+@keyframes pop{0%{opacity:0;transform:scale(.4)}100%{opacity:1;transform:scale(1)}}
+@keyframes rise{0%{opacity:0;transform:translateY(22px)}100%{opacity:1;transform:none}}
+@keyframes fade{0%{opacity:0}100%{opacity:1}}
+@keyframes fly{0%{opacity:0;transform:translate(var(--fx,0),var(--fy,0)) scale(var(--fs,.6)) rotate(var(--fr,0deg))}100%{opacity:1;transform:none}}
+@keyframes capio{0%{opacity:0;transform:translateY(10px)}6%{opacity:1;transform:none}94%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-6px)}}
+@keyframes caplast{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:none}}
+@keyframes travel{0%{offset-distance:0%;opacity:0}8%{opacity:1}88%{opacity:1}100%{offset-distance:100%;opacity:0}}
+@keyframes grow{0%{transform:scaleX(0)}100%{transform:scaleX(1)}}
+@keyframes stamp{0%{opacity:0;transform:scale(2.3) rotate(-18deg)}100%{opacity:1;transform:scale(1) rotate(-8deg)}}
+@keyframes draw{0%{stroke-dashoffset:var(--len)}100%{stroke-dashoffset:0}}
+@keyframes bulb{0%{fill:#fff}100%{fill:#ffd23f}}
+@keyframes scribble{0%{transform:rotate(0)}100%{transform:rotate(-14deg)}}
+@keyframes press{0%{transform:none}100%{transform:translate(3px,3px)}}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes caret{50%{opacity:0}}
+@media (prefers-reduced-motion: reduce){
+  .play .an,.play .think .bulb,.play .writes .arm-r,.play .press,.robot .eyes{animation:none!important}
+  .rm-hide{display:none!important}
+  .traveler{display:none}
+}
+
+/* ---------- title ---------- */
+.title-block{position:absolute;left:72px;top:150px;width:580px}
+.title-block .sub1{font:700 20px var(--body);color:var(--muted);margin-top:20px}
+.hint{margin-top:26px;font-size:14px;color:var(--muted)}
+kbd{font:700 12px var(--mono);border:2px solid var(--ink);border-bottom-width:3.5px;border-radius:6px;padding:1px 6px;background:#fff;color:var(--ink)}
+
+/* ---------- controls ---------- */
+#controls{position:fixed;left:0;right:0;bottom:0;height:58px;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 max(16px,env(safe-area-inset-left,0px));background:var(--paper)}
+#controls button{font:700 14px var(--body);color:var(--ink);background:#fff;border:2.5px solid var(--ink);border-radius:10px;height:38px;min-width:42px;padding:0 12px;cursor:pointer;box-shadow:2px 2px 0 var(--ink)}
+#controls button:active{transform:translate(2px,2px);box-shadow:none}
+#controls button:focus-visible{outline:3px solid var(--direct);outline-offset:2px}
+#controls button[aria-pressed="true"]{background:var(--ink);color:#fff}
+.dots{display:flex;gap:6px;margin:0 6px}
+.dots button{width:12px!important;min-width:0!important;height:12px!important;padding:0!important;border-radius:50%!important;box-shadow:none!important;border:2px solid var(--ink)!important;background:#fff}
+.dots button.cur{background:var(--ink)!important}
+#counter{font:700 13px var(--mono);color:var(--muted);min-width:56px;text-align:center}
+#progress{position:fixed;left:0;bottom:58px;height:4px;background:var(--classes);width:0}
+@media (max-width:700px){.dots{display:none}}
+/* JetBrains Mono draws <| and |> as triangles; code must read literally */
+.mono,.chip,.callcard,.outbox,.msg,.tile b,.ans code,.cmp code,.bub .row{font-variant-ligatures:none;font-feature-settings:"liga" 0,"calt" 0}
+/* ---------- this deck ---------- */
+.seg{position:absolute;display:flex;height:46px;border:3px solid var(--ink);border-radius:12px;overflow:hidden;box-shadow:4px 4px 0 var(--ink);background:#fff}
+.seg>i{display:flex;align-items:center;justify-content:center;height:100%;font:800 12.5px/1.1 var(--body);font-style:normal;color:var(--ink);border-right:2.5px solid var(--ink);white-space:nowrap;overflow:hidden;padding:0 6px}
+.seg>i:last-child{border-right:0}
+.seglbl{position:absolute;font:800 12px/1.2 var(--body);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.seglbl b{font:600 20px var(--display);letter-spacing:0;text-transform:none;color:var(--ink);margin-left:8px}
+.checks{position:absolute}
+.check{display:grid;grid-template-columns:104px 1fr;gap:12px;align-items:center;margin-bottom:12px}
+.check .tag{position:static;text-align:center}
+.check p{margin:0;font:600 14px/1.38 var(--body);color:var(--ink)}
+.check p span{color:var(--muted)}
+.tag.ok{background:var(--ok-t)}
+.tag.fix{background:var(--decision-t)}
+.tag.bad{background:var(--bad-t)}
+.tag.mid{background:var(--hier-t)}
+.q{font:600 15px/1.35 var(--display);color:var(--ink);margin-top:6px}
+.a{font:600 13.5px/1.38 var(--body);color:var(--muted);margin-top:8px}
+.a b{color:var(--ink)}
+.failview{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:26px 16px 0}
+.failview .ico{width:44px;height:44px;border-radius:50%;border:3px solid var(--bad);color:var(--bad);font:800 26px/38px var(--body)}
+.failview p{margin:0;font:600 13.5px/1.42 var(--body);color:var(--ink)}
+.failview .btns{display:flex;flex-direction:column;gap:8px;margin-top:6px;width:100%}
+.failview .btns span{display:block;font:800 13px/1 var(--body);border:2.5px solid var(--ink);border-radius:10px;padding:10px 0}
+.failview .btns .f{background:var(--ink);color:#fff}
+.failview small{font:700 11px/1.3 var(--body);color:var(--faint)}
+.wire{position:absolute;stroke:var(--ink);fill:none}
+</style>
+</head>
+<body>
+<div id="viewport"><div id="stage">
+
+<!-- 1 ─ TITLE -->
+<section class="slide" data-dur="10" aria-label="Title">
+  <div class="title-block">
+    <div class="kicker an rise" style="--d:.1s"><i style="--kc:var(--classes)"></i>feast AI · bitirme · part 4</div>
+    <h1 class="an rise" style="--d:.25s;margin-top:22px">Mustachio on the phone</h1>
+    <div class="sub1 an rise" style="--d:.45s">Why the GPU broke · why the app was killed · a bundle that needs 590 MB less</div>
+    <a class="hf an fade" data-hf style="--d:1s">🤗 mustachio-app-c2048 is on Hugging Face</a>
+    <div class="hint an fade" style="--d:1.2s"><kbd>→</kbd> next &nbsp;·&nbsp; <kbd>P</kbd> play as a clip &nbsp;·&nbsp; <kbd>R</kbd> replay &nbsp;·&nbsp; <kbd>F</kbd> full screen</div>
+  </div>
+  <div class="phone an pop" style="left:690px;top:110px;--d:.3s">
+    <div class="notch"></div><div class="pbar">feast</div>
+    <div class="chat">
+      <div class="bub me an pop" style="--d:.9s"><span data-type="yakınlarda döner yiyebileceğim bir yer var mı" data-d="1.1" data-cps="22"></span></div>
+      <div class="bub ai an pop" style="--d:4s"><div class="row">⚙ search_restaurants · döner</div>Kadıköy İskender Evi, Dönerci Hasan Usta ve Bereket Döner yakınında.</div>
+    </div>
+  </div>
+  <div class="char an pop think" data-char="robot" data-m="1" data-c="#1baf7a" data-t="APP" style="left:1020px;top:118px;--d:.5s;--bd:2.6s"></div>
+  <div class="card pad an pop" style="left:950px;top:330px;width:266px;height:178px;--d:5s"><div class="t">Private memory · CPU</div>
+    <div class="hb" style="grid-template-columns:56px 1fr 52px"><span class="k">before</span><span class="bt"><i class="an grow" style="--w:100%;--c:var(--direct);--d:5.4s;--t:.9s"></i></span><span class="v">1,019</span></div>
+    <div class="hb" style="grid-template-columns:56px 1fr 52px"><span class="k">now</span><span class="bt"><i class="an grow" style="--w:42.3%;--c:var(--classes);--d:6s;--t:.9s"></i></span><span class="v" style="color:var(--ok)">431</span></div>
+    <div class="s">MB, on the app's 1,929-token prompt; the same answers</div></div>
+  <div class="chip no an pop" style="left:690px;top:590px;--d:7s">GPU float16 · location:"Tü"</div>
+  <div class="chip ok an pop" style="left:958px;top:590px;--d:7.6s">float32 · location:"İtü"</div>
+</section>
+
+<!-- 2 ─ THREE REPORTS -->
+<section class="slide" data-dur="10" aria-label="Three reports from the app">
+  <div class="head"><div class="kicker an rise"><i></i>Where we were</div><h2 class="an rise" style="--d:.1s">The app sent back three reports</h2></div>
+  <div class="card pad an pop" style="left:64px;top:150px;width:360px;height:262px;--d:.4s"><div class="t">1 · Quality</div><div class="big" style="margin-top:10px">Worse than our tests</div>
+    <div class="s">The answers on the phone looked worse than the 93.4% this project measured on the app's own suite.</div>
+    <div class="bub ai an pop" style="margin-top:14px;max-width:100%;--d:1.4s">Böyle bir araç yok.</div>
+    <div class="s" style="font-size:12px">the app's refusal when the needed tool was not offered</div></div>
+  <div class="card pad an pop" style="left:460px;top:150px;width:360px;height:262px;--d:2.6s"><div class="t">2 · GPU</div><div class="big" style="margin-top:10px">GPU mode is broken</div>
+    <div class="s">CPU is the default; a setting forces the GPU. On it, the answers break.</div>
+    <div class="bub ai an pop" style="margin-top:14px;max-width:100%;--d:3.4s">Maalesinde maalesinde uygun bir yer bulamadım.</div>
+    <div class="s" style="font-size:12px">the app's own runtime, GPU, a long chat</div></div>
+  <div class="card pad an pop" style="left:856px;top:150px;width:360px;height:262px;--d:4.8s"><div class="t">3 · Memory</div><div class="big" style="margin-top:10px">The app gets killed</div>
+    <div class="s">On several iPhones and Androids the system ends the app while the model loads.</div></div>
+  <div class="stamp an" style="left:930px;top:330px;--d:5.8s;--t:.45s">killed</div>
+  <div class="nexts" style="top:452px"><span class="lbl" style="position:static;font-size:15px">The app</span>
+    <span class="chip an pop" style="--d:6.6s">Flutter · flutter_edge_ai_litertlm 1.19.0</span><span class="chip an pop" style="--d:6.8s">LiteRT-LM 0.18.0-h</span>
+    <span class="chip an pop" style="--d:7s">mustachio-app · 2.37 GB</span><span class="chip an pop" style="--d:7.2s">context 2,048 tokens</span><span class="chip an pop" style="--d:7.4s">default backend: "auto" = GPU first</span></div>
+  <div class="note an fade" style="left:64px;top:534px;width:1152px;--d:8s">Nothing of this showed in our numbers: every score in parts 2 and 3 is LiteRT-LM on a desktop CPU, with the full conversation in the prompt and the tools the turn needs always offered.</div>
+  <div class="subs"><span data-at=".4">the app said its answers were worse than our tests</span><span data-at="2.6">that a GPU setting breaks the answers</span><span data-at="4.8">and that phones kill the app for memory</span><span data-at="6.6">the app runs the same bundle, through its own runtime and code</span></div>
+</section>
+
+<!-- 3 ─ FOUR INVESTIGATIONS -->
+<section class="slide" data-dur="11" aria-label="Four investigations">
+  <div class="head"><div class="kicker an rise"><i></i>How we worked</div><h2 class="an rise" style="--d:.1s">Four investigations at once, one branch at the end</h2></div>
+  <div id="inv3"></div>
+  <svg class="abs an fade" style="left:64px;top:478px;--d:7.4s" width="1152" height="40" aria-hidden="true"><path d="M138 4 V20 H1014 V4 M576 20 V36" fill="none" stroke="#1d2440" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <div class="card pad an pop" style="left:64px;top:520px;width:1152px;height:96px;--d:7.8s;background:var(--classes-t)">
+    <div class="t">Merged</div>
+    <div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap"><span class="chip st">feast-mobile · fanout/merged · 36 files</span><span class="chip st">analyzer clean · 375 tests pass</span><span class="chip st">mustachio · window.py</span><span class="chip st">🤗 mustachio-app-c2048.litertlm</span></div></div>
+  <div class="subs"><span data-at=".4">four questions, each investigated in its own copy of the app</span><span data-at="2">every finding reproduced on the desktop, with the app's own runtime</span><span data-at="7.4">then merged into one branch and one new bundle</span></div>
+</section>
+
+<!-- 4 ─ WHY 2,048 -->
+<section class="slide" data-dur="13" aria-label="Why the GPU breaks past 2,048 tokens">
+  <div class="head"><div class="kicker an rise" style="--k:var(--active-t)"><i style="--kc:var(--active)"></i>1 · The GPU</div><h2 class="an rise" style="--d:.1s">Why the GPU breaks past 2,048 tokens</h2></div>
+  <div class="panel an rise" style="left:64px;top:146px;width:660px;height:296px;--d:.3s"><h3>float16 holds every whole number up to 2,048 <small>then only every second one</small></h3><div id="line4" style="margin-top:6px"></div></div>
+  <div class="card pad an pop" style="left:748px;top:146px;width:468px;height:296px;--d:5.4s"><div class="t">Where the position goes</div>
+    <div style="display:flex;flex-direction:column;gap:9px;margin-top:12px">
+      <span class="chip st an pop" style="--d:5.8s;align-self:flex-start">position · int32</span>
+      <span class="chip st an pop" style="--d:6.2s;align-self:flex-start;margin-left:24px">CAST → float</span>
+      <span class="chip st an pop" style="--d:6.6s;align-self:flex-start;margin-left:48px">× rotary frequency → sin, cos</span></div>
+    <div class="s" style="color:var(--ink);margin-top:14px">LiteRT-LM's GPU computes in float16 by default. The fastest rotary pair turns one radian per position, so a position rounded by one is read as a different place in the text.</div></div>
+  <div class="bub me abs an fly" style="left:64px;top:470px;--d:8.4s;--fx:30px">İtü çevresine bak</div>
+  <div class="lbl an fade" style="left:240px;top:478px;--d:8.6s">context 3,041 · the app's own runtime and code · a field-test transcript</div>
+  <div class="chip no an pop" style="left:64px;top:520px;--d:9.2s">float16 · search_restaurants{location:"Tü"}</div>
+  <div class="bub ai abs an pop" style="left:470px;top:518px;--d:9.8s">Tü diye bir yer bulamadım.</div>
+  <div class="chip ok an pop" style="left:64px;top:572px;--d:10.8s">float32 · search_restaurants{query:"pizza", location:"İtü"}</div>
+  <div class="subs"><span data-at=".4">the model learns where each token is from its position number</span><span data-at="2.2">float16 stops holding every whole number at 2,048</span><span data-at="4">positions 2,048 and 2,049 become the same number</span><span data-at="5.4">the decoder casts the position to float before RoPE</span><span data-at="8.4">so past 2,048 the model copies "İtü" as "Tü"</span><span data-at="10.8">at float32 the same turn is right</span></div>
+</section>
+
+<!-- 5 ─ GPU MEASURED -->
+<section class="slide" data-dur="12" aria-label="The GPU, measured">
+  <div class="head"><div class="kicker an rise" style="--k:var(--active-t)"><i style="--kc:var(--active)"></i>1 · The GPU · measured</div><h2 class="an rise" style="--d:.1s">float32 fixes it, for 0.9 GB more</h2></div>
+  <div class="panel an rise" style="left:64px;top:146px;width:600px;height:300px;--d:.3s;--kw:178px" data-chart="gpu" data-d=".8"><h3>25 long prompts <small>1,772–2,658 tokens · greedy · WebGPU</small></h3></div>
+  <div class="card pad an pop" style="left:688px;top:146px;width:528px;height:300px;--d:3.6s;background:var(--bad-t)"><div class="t">float16 · what came back</div><div id="err5" style="margin-top:4px"></div></div>
+  <div class="card pad an pop" style="left:64px;top:468px;width:360px;height:150px;--d:7.4s"><div class="t">Not our model</div><div class="s" style="color:var(--ink)">Google's own Gemma 4 E2B bundle breaks the same way ("Fiyatı 30 TL" for 310). The trimmed and untrimmed bundles give the same bytes.</div></div>
+  <div class="card pad an pop" style="left:460px;top:468px;width:360px;height:150px;--d:8.2s"><div class="t">Upstream</div><div class="s" style="color:var(--ink)">LiteRT-LM #3913, fixed by LiteRT #12954 on 10 December. Not in the app's 0.18.0-h, nor in 0.19.1.</div></div>
+  <div class="card pad an pop" style="left:856px;top:468px;width:360px;height:150px;--d:9s;background:var(--decision-t)"><div class="t">The price of float32</div><div class="s" style="color:var(--ink)">GPU memory +3.0 GB instead of +2.1 GB; prompt reading ~45% slower. Below 1,809 tokens all three backends scored 95.0% on 20 turns.</div></div>
+  <div class="subs"><span data-at=".4">the same 25 prompts on the CPU, the GPU at float16 and at float32</span><span data-at="3.6">float16 drops and doubles the digits it copies</span><span data-at="7.4">Google's bundle fails too: it is the runtime</span><span data-at="8.2">fixed upstream on 10 December, in no runtime we use</span><span data-at="9">so the app runs a GPU at float32, which costs memory</span></div>
+</section>
+
+<!-- 6 ─ THE KILL -->
+<section class="slide" data-dur="12" aria-label="Why the app was killed">
+  <div class="head"><div class="kicker an rise" style="--k:var(--bad-t)"><i style="--kc:var(--bad)"></i>3 · Memory</div><h2 class="an rise" style="--d:.1s">The likely kill: the GPU, tried first</h2></div>
+  <div class="panel an rise" style="left:64px;top:146px;width:600px;height:300px;--d:.3s"><h3>Memory the phone counts <small>mustachio-app · measured on the desktop</small></h3><div id="mem6" style="margin-top:6px"></div></div>
+  <div class="note an fade" style="left:64px;top:462px;width:600px;--d:4.4s">On a phone, GPU memory is app memory: iOS counts Metal buffers in <span class="mono">phys_footprint</span>, Android shows them as Graphics. The app's default, "auto", loaded on the GPU first and fell back to the CPU only if that failed. On a 4 GB iPhone the GPU load alone is over the limit, so the app would be ended before the fallback could run. Inferred from these measurements and the reported limits: no device log yet.</div>
+  <div class="cmp an rise" id="cmp6" style="left:688px;top:146px;width:528px;--c1:196px;--d:6s"></div>
+  <div class="lbl an fade" style="left:688px;top:468px;--d:9s;white-space:normal;width:528px;font-weight:600">Limits from developer reports; Apple publishes none. Plus the app's own 0.3–0.5 GB (assumed, not measured on a phone).</div>
+  <div class="subs"><span data-at=".4">on the CPU the model needs about 1 GB the phone counts</span><span data-at="1.6">on the GPU its weights move into counted memory: 2.8 GB</span><span data-at="3">a 4 GB iPhone allows an app about 2.1 GB</span><span data-at="4.4">the GPU was tried first: over the limit before any fallback</span><span data-at="6">by device: below 8 GB the GPU is at or over the limit</span></div>
+</section>
+
+<!-- 7 ─ WHAT THE CPU HOLDS -->
+<section class="slide" data-dur="12" aria-label="What the CPU holds">
+  <div class="head"><div class="kicker an rise" style="--k:var(--bad-t)"><i style="--kc:var(--bad)"></i>3 · Memory · the bundle</div><h2 class="an rise" style="--d:.1s">What the CPU holds, and why</h2></div>
+  <div class="seglbl an fade" style="left:64px;top:150px;--d:.3s">Private, dirty: what iOS counts<b>1,019 MB</b></div>
+  <div class="seg an grow" style="left:64px;top:180px;width:764px;--d:.6s;--t:1s">
+    <i style="width:518px;background:var(--active-t)">prefill_1024 buffers · 690 MB</i><i style="width:113px;background:var(--hier-t)">KV · 151</i><i style="width:47px;background:var(--decision-t)">128</i><i style="width:86px;background:#eef1f8">rest 115</i></div>
+  <div class="note an fade" style="left:64px;top:234px;--d:1.6s;font-size:12.5px">128 = prefill_128's buffers, 63 MB · rest = the runtime, decode buffers and logits</div>
+  <div class="seglbl an fade" style="left:64px;top:262px;--d:2.6s">File-backed, clean: re-read from flash when dropped<b>1,404 MB</b></div>
+  <div class="seg an grow" style="left:64px;top:292px;width:1053px;--d:2.9s;--t:1s">
+    <i style="width:935px;background:var(--direct-t)">XNNPack weight cache · 1,247 MB · every packed decoder weight, read at every token</i><i style="width:118px;background:#eef1f8">bundle · 157</i></div>
+  <div class="card pad an pop" style="left:64px;top:388px;width:360px;height:224px;--d:5s;background:var(--decision-t)"><div class="t">Fixed by the export</div>
+    <div class="s" style="color:var(--ink)"><span class="mono">CACHE_LENGTH = 4096</span><br><span class="mono">--prefill_lengths=128,1024</span></div>
+    <div class="s" style="color:var(--ink)">The app loads with <span class="mono">max_num_tokens=2048</span>: still 1,018 MB, measured. The runtime setting changes neither size.</div></div>
+  <div class="card pad an pop" style="left:460px;top:388px;width:360px;height:224px;--d:6.6s"><div class="t">Half never used</div>
+    <div class="s" style="color:var(--ink)">The app's context is 2,048 tokens. The KV cache holds 4,096 positions; prefill_1024's attention buffers are 1,024 × 4,096 floats per head.</div>
+    <div class="s">first long prompt: +660 MB of dirty memory, kept until the engine closes</div></div>
+  <div class="card pad an pop" style="left:856px;top:388px;width:360px;height:224px;--d:8.2s"><div class="t">Only mapped</div>
+    <div class="s" style="color:var(--ink)">The per-layer embedding table is 956 MB of the file and 6 MB of memory: only the rows of tokens seen are read.</div>
+    <div class="s">making it smaller saves flash, not RAM</div></div>
+  <div class="subs"><span data-at=".4">a 1,929-token prompt: 1,019 MB of private memory</span><span data-at="2.6">and 1,404 MB of clean pages the phone can drop, at a cost</span><span data-at="5">the two biggest buffers are sized by the export</span><span data-at="6.6">for 4,096 tokens, where the app uses 2,048</span><span data-at="8.2">the big embedding table costs almost nothing</span></div>
+</section>
+
+<!-- 8 ─ THE WINDOW EDIT -->
+<section class="slide" data-dur="13" aria-label="The window edit">
+  <div class="head"><div class="kicker an rise" style="--k:var(--classes-t)"><i style="--kc:var(--classes)"></i>The fix · window.py</div><h2 class="an rise" style="--d:.1s">Cut the window, keep every weight</h2></div>
+  <div id="kv8" class="abs" style="left:64px;top:146px"></div>
+  <div class="card pad an pop" style="left:700px;top:146px;width:516px;height:322px;--d:4.2s"><div class="t">Rules, checked against what they touch</div>
+    <div class="checks" style="position:static;margin-top:12px">
+      <div class="check an fade" style="--d:4.6s"><span class="tag mid">cache</span><p>A dimension of 4,096 becomes 2,048 <span>unless a FULLY_CONNECTED reads or writes it: there it is 8 heads × 512.</span></p></div>
+      <div class="check an fade" style="--d:5.4s"><span class="tag mid">mask</span><p>The position vector 0…4,095 keeps 0…2,047. <span>Any other cache-sized constant stops the edit.</span></p></div>
+      <div class="check an fade" style="--d:6.2s"><span class="tag fix">prefill</span><p>T and 8T, and 133 int shape constants, in prefill_1024 and its 116 rms_norm sub-graphs.</p></div>
+      <div class="check an fade" style="--d:7s"><span class="tag">metadata</span><p><span class="mono" style="font-size:12.5px">max_num_tokens</span>, <span class="mono" style="font-size:12.5px">max_history_size</span>, 30 state buffers.</p></div></div></div>
+  <div class="callcard an pop" style="left:64px;top:500px;--d:8.4s">python -m mustachio window --bundle mustachio-app.litertlm --cache 2048 --prefill 512</div>
+  <div class="nexts" style="top:566px"><span class="chip an pop" style="--d:9.2s">cache tensors · 111 + 111 + 178</span><span class="chip an pop" style="--d:9.4s">prefill tensors · 834 + 928</span><span class="chip ok an pop" style="--d:9.8s">weights changed · 0</span><span class="chip an pop" style="--d:10.4s">rebuilt from the repo: equal but for pack's 41-byte stamp</span></div>
+  <div class="subs"><span data-at=".4">the KV cache: 4,096 positions, the app reads 2,048</span><span data-at="2.2">the big prefill signature: 1,024 tokens at a time, now 512</span><span data-at="4.2">only shapes change, by rules that refuse anything unexpected</span><span data-at="8.4">one command, in the repository</span><span data-at="9.8">and not one weight changed</span></div>
+</section>
+
+<!-- 9 ─ THE WINDOW EDIT, MEASURED -->
+<section class="slide" data-dur="12" aria-label="The window edit, measured">
+  <div class="head"><div class="kicker an rise" style="--k:var(--classes-t)"><i style="--kc:var(--classes)"></i>The fix · measured</div><h2 class="an rise" style="--d:.1s">590 MB less, the same answers, a little faster</h2></div>
+  <div class="panel an rise" style="left:64px;top:146px;width:600px;height:252px;--d:.3s;--kw:178px" data-chart="memory9" data-d=".8"><h3>Memory <small>desktop CPU · 4 threads · 1,929-token prompt</small></h3></div>
+  <div class="panel an rise" style="left:688px;top:146px;width:528px;height:252px;--d:2.8s;--kw:120px" data-chart="speed9" data-d="3.2"><h3>Speed <small>the app's LiteRT-LM 0.18.0-h · tok/s</small></h3></div>
+  <div class="take an pop" style="left:64px;top:422px;width:600px;height:150px;--d:5.6s;--c:var(--classes)"><div class="badge"></div><div class="who">App suite · 76 turns</div><h3>76 of 76 replies identical</h3>
+    <div class="nums"><div><b>93.4%</b><span>original</span></div><div><b style="color:var(--ok)">93.4%</b><span>2,048-token bundle</span></div></div></div>
+  <div class="take an pop" style="left:688px;top:422px;width:528px;height:150px;--d:6.8s;--c:var(--classes)"><div class="badge"></div><div class="who">Dev · 380 targets</div><h3>377 of 380 replies identical</h3>
+    <div class="nums"><div><b>98.9%</b><span>both</span></div><div><b>3</b><span>at the 2,048-token edge; the original stops there too in the app</span></div></div></div>
+  <div class="lbl an fade" style="left:64px;top:592px;--d:8s;font-weight:600;color:var(--faint)">Python LiteRT-LM 0.19.1 and the app's 0.18.0-h · paired, interleaved runs · the same weights, byte for byte · the file is the same size, 2.37 GB</div>
+  <div class="subs"><span data-at=".4">private memory: 1,019 MB down to 431</span><span data-at="2.8">and faster: attention over 2,048 positions instead of 4,096</span><span data-at="5.6">on the suite, every reply the same text</span><span data-at="6.8">on dev, 377 of 380; the 3 others hit the app's window either way</span></div>
+</section>
+
+<!-- 10 ─ THE APP'S LOOP -->
+<section class="slide" data-dur="13" aria-label="The app's own loop">
+  <div class="head"><div class="kicker an rise" style="--k:var(--classes-t)"><i style="--kc:var(--classes)"></i>2 · Quality</div><h2 class="an rise" style="--d:.1s">The model gets what it was trained on</h2></div>
+  <div class="lbl an fade" style="left:64px;top:140px;--d:.3s">the app's second message, as the model reads it</div>
+  <div class="msg an pop" style="left:64px;top:164px;width:620px;--d:.5s;font-size:12.5px;line-height:1.75">
+    <span class="ln code an fade" style="--d:1s"><span>(Önceki konuşma:</span></span>
+    <span class="ln an fade" style="--d:1.2s">Kullanıcı: yakınlarda döner yiyebileceğim bir yer var mı</span>
+    <span class="ln an fade" style="--d:1.4s">Mustachio: [search_restaurants → R1 Kadıköy İskender Evi, R2 …]</span>
+    <span class="ln an fade" style="--d:1.5s">Kadıköy İskender Evi, Dönerci Hasan Usta ve Bereket Döner yakınında.</span>
+    <span class="ln code an fade" style="--d:1.6s"><span>)</span></span>
+    <span class="ln an fade" style="--d:2s">(Şu an: Perşembe 29 Ekim 2026, 20:00)</span>
+    <span class="ln usr an fade" style="--d:2.2s"><span>ikincisinin menüsüne bakalım</span></span>
+    <span class="ln an fade" style="--d:2.4s">(2. sonuç: R2=Dönerci Hasan Usta)</span>
+  </div>
+  <div class="lbl an fade" style="left:64px;top:520px;--d:8.4s">memory on, before the fix</div>
+  <div class="bub me abs an fly" style="left:64px;top:546px;--d:8.6s;--fx:30px">Geçen hafta nerede yedim?</div>
+  <div class="chip no an pop" style="left:290px;top:546px;--d:9s">my_visits{…}: "Böyle bir araç yok"</div>
+  <div class="lbl an fade" style="left:616px;top:556px;--d:9.2s">the tool was never offered</div>
+  <div class="chip ok an pop" style="left:820px;top:546px;--d:9.8s">now offered: my_visits</div>
+  <div class="note an fade" style="left:64px;top:442px;width:620px;--d:3s">When a chat outgrows its 2,048 tokens, the app opens a new one and carries the last turns as one block. Training keeps earlier turns as real turns, so the block is new to the model.</div>
+  <div class="checks" style="left:712px;top:148px;width:504px">
+    <div class="check an fade" style="--d:4.4s"><span class="tag ok">same</span><p>First message: byte-identical to training. <span>5 of 5 rendered prompts.</span></p></div>
+    <div class="check an fade" style="--d:5.6s"><span class="tag ok">no effect</span><p>The app's sampler (T 0.4) and constrained decoding. <span>6 suite runs, all 93.4%, the same calls on 76 of 76 turns.</span></p></div>
+    <div class="check an fade" style="--d:6.8s"><span class="tag mid">untrained</span><p>The carried-over block. <span>24 of 25 follow-ups pass with it, as in our eval; 23 without it.</span></p></div>
+    <div class="check an fade" style="--d:8.2s"><span class="tag fix">fixed</span><p>With memory on, the selector left out the needed tool on 3 of 25 turns. <span>Now 25 of 25 (not held out).</span></p></div>
+    <div class="check an fade" style="--d:9.6s"><span class="tag fix">fixed</span><p><span class="mono" style="font-size:12.5px;color:var(--ink)">(Orası: …)</span> followed the first place the answer named. <span>Now the place the last tool ran on, as in training.</span></p></div></div>
+  <div class="subs"><span data-at=".4">this is what the app sends on a follow-up</span><span data-at="3">the carried-over block is the one thing training never had</span><span data-at="4.4">the first message is exactly the trained format</span><span data-at="5.6">sampling and constrained decoding changed no call</span><span data-at="8.2">the gaps were in the app's code, and are fixed</span></div>
+</section>
+
+<!-- 11 ─ WHAT THE APP DOES NOW -->
+<section class="slide" data-dur="12" aria-label="What the app does now">
+  <div class="head"><div class="kicker an rise"><i style="--kc:var(--classes)"></i>In the app</div><h2 class="an rise" style="--d:.1s">What the feast app does now</h2></div>
+  <div class="phone an pop" style="left:64px;top:140px;width:300px;height:470px;--d:.3s"><div class="notch"></div><div class="pbar">Mustachio</div>
+    <div class="failview"><div class="ico">!</div>
+      <p>Model için yeterli boş bellek yok: 4,2 GB gerekli, 2,0 GB kullanılabilir. Diğer uygulamaları kapatıp tekrar dene.</p>
+      <div class="btns"><span class="f">Tekrar dene</span><span class="press" style="--pd:3s">CPU ile dene</span></div>
+      <small>a GPU load on a 4 GB iPhone · free memory: an example</small></div></div>
+  <div id="tiles11" class="abs" style="left:396px;top:140px;width:820px;display:grid;grid-template-columns:1fr 1fr;gap:14px"></div>
+  <div class="subs"><span data-at=".4">a load that does not fit is refused, with both figures</span><span data-at="1.8">the CPU by default; the GPU only when picked</span><span data-at="4.6">the model leaves memory when the chat closes on a crowded phone</span><span data-at="7.4">and the app downloads the 2,048-token bundle</span></div>
+</section>
+
+<!-- 12 ─ THE APP'S OWN LOOP, BOTH BUNDLES -->
+<section class="slide" data-dur="11" aria-label="Both bundles in the app's own loop">
+  <div class="head"><div class="kicker an rise" style="--k:var(--classes-t)"><i style="--kc:var(--classes)"></i>Checked end to end</div><h2 class="an rise" style="--d:.1s">In the app's own loop, the same answers</h2></div>
+  <div id="live12"></div>
+  <div class="subs"><span data-at=".4">the merged app code, its runtime and its own quality suite</span><span data-at="3">both bundles, greedy, on the conversations that reopen the chat</span><span data-at="6.4">the misses are the model's, not the bundle's</span></div>
+</section>
+
+<!-- 13 ─ NEXT -->
+<section class="slide" data-dur="9" aria-label="What comes next">
+  <div class="head"><div class="kicker an rise"><i style="--kc:var(--classes)"></i>For feast mobile</div><h2 class="an rise" style="--d:.1s">Where it stands, what comes next</h2></div>
+  <div class="take an pop" style="left:64px;top:150px;--d:.4s;--c:var(--classes)"><div class="badge"></div><div class="who">Memory</div><h3>431 MB instead of 1,019</h3>
+    <div class="nums"><div><b>−589 MB</b><span>private, from the first long turn</span></div><div><b style="color:var(--ok)">same</b><span>answers, same file size</span></div></div></div>
+  <div class="take an pop" style="left:656px;top:150px;--d:.7s;--c:var(--active)"><div class="badge"></div><div class="who">GPU</div><h3>Correct at float32, off by default</h3>
+    <div class="nums"><div><b>24 / 25</b><span>long prompts = CPU</span></div><div><b>+0.9 GB</b><span>until LiteRT #12954 ships</span></div></div></div>
+  <div class="take an pop" style="left:64px;top:330px;--d:1s;--c:var(--bad)"><div class="badge"></div><div class="who">Not yet</div><h3>No phone has run it</h3>
+    <div class="nums"><div><b>desktop</b><span>every number here</span></div><div><b>0</b><span>device builds of the Kotlin and Swift changes</span></div></div></div>
+  <div class="take an pop" style="left:656px;top:330px;--d:1.3s;--c:var(--decision)"><div class="badge"></div><div class="who">Still bigger than Google's</div><h3>The weight cache: 1,247 vs 788 MB</h3>
+    <div class="nums"><div><b>~460 MB</b><span>int2 layers and no block scales</span></div><div><b>QAT</b><span>needs training, not an edit</span></div></div></div>
+  <div class="nexts"><span class="lbl" style="position:static;font-size:15px">Next</span>
+    <span class="chip an pop" style="--d:1.8s">a 4 GB iPhone and a 6 GB Android: phys_footprint, PSS</span><span class="chip an pop" style="--d:1.95s">train on what the app sends now</span>
+    <span class="chip an pop" style="--d:2.1s">float16 GPU again, once #12954 ships</span><span class="chip an pop" style="--d:2.25s">QAT for the cache gap</span><span class="chip an pop" style="--d:2.4s">speculative decoding (DFlash, MTP): not measured yet</span></div>
+  <a class="hf an fade" data-hf style="position:absolute;left:64px;top:624px;margin:0;--d:2.8s">🤗 mustachio-app-c2048 is on Hugging Face</a>
+</section>
+
+</div></div>
+
+<div id="progress"></div>
+<nav id="controls" aria-label="Slide controls">
+  <button id="prev" aria-label="Previous slide">◀</button>
+  <div class="dots" id="dots"></div>
+  <button id="next" aria-label="Next slide">▶</button>
+  <span id="counter" aria-live="polite">1 / 13</span>
+  <button id="replay" aria-label="Replay this slide's animation">↻ Replay</button>
+  <button id="auto" aria-pressed="false" aria-label="Play as a clip">▶ Play clip</button>
+  <button id="full" aria-label="Full screen">⛶</button>
+</nav>
+
+<script>
+(() => {
+  const HF_URL = "https://huggingface.co/osman-yahya/mustachio-app";
+  // the app's own quality suite, both bundles through the merged app code (fill: LIVE)
+  const LIVE = {
+    conversations: 17, messages: 43, failed: 6, reopened: 38, maxPrompt: 1508,
+    a: {passed: 37, median: "10.0"}, b: {passed: 37, median: "8.2"},
+    sameText: 43, sameCalls: 43,
+    misses: [
+      ["follow-up", "Moda Mantı Atölyesi'nde ne kadar?", 'get_menu{restaurant_ref:"R3"}', "no İskender there: it listed the menu instead of saying so"],
+      ["follow-up", "Kadıköy'de olsun", 'search_restaurants{location:"Kadıköy"}', "dropped the earlier \"mantı\"; the next menu, a 6th miss, was the wrong place's"],
+      ["draft", "Zeynep'e de söyle, cumartesi oraya gidelim", 'draft_message{text:"Cumartesi oraya gidelim"}', "the place is not in the text"],
+      ["draft", "Gönderdin mi?", 'draft_message{text:"Cumartesi oraya gidelim"}', "it wrote the draft again"],
+      ["draft", "Saati de ekle, 19.30 olsun", 'draft_message{text:"Akşam yemeğe gidelim"}', "the 19.30 is not in the text"],
+    ]
+  };
+
+  const INK = "#1d2440";
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const el = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
+  const $ = (id) => document.getElementById(id);
+  const fmt = (v) => v.toLocaleString("en-US");
+
+  document.querySelectorAll("[data-hf]").forEach(a => { a.href = HF_URL; a.target = "_blank"; a.rel = "noopener"; });
+
+  // ---------- characters ----------
+  const CHAR = {
+    // o.m draws the mustache instead of the mouth: a fine-tuned model
+    robot: (o) => `<svg class="robot" viewBox="0 0 130 165" width="${130 * o.s}" height="${165 * o.s}" aria-hidden="true">
+      <line x1="65" y1="20" x2="65" y2="36" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>
+      <circle class="bulb" cx="65" cy="14" r="8" fill="#fff" stroke="${INK}" stroke-width="3"/>
+      <rect x="17" y="36" width="96" height="70" rx="24" fill="#fff" stroke="${INK}" stroke-width="4"/>
+      <rect x="29" y="48" width="72" height="46" rx="15" fill="${INK}"/>
+      <g class="eyes"><ellipse cx="51" cy="64" rx="6" ry="8" fill="#8fe3ff"/><ellipse cx="79" cy="64" rx="6" ry="8" fill="#8fe3ff"/></g>
+      ${o.m ? `<path d="M65 80 C59 73 47 75 41 86 C49 83 58 88 65 83 C72 88 81 83 89 86 C83 75 71 73 65 80 Z" fill="#fff"/>`
+            : `<path d="M56 83 q9 6 18 0" stroke="#8fe3ff" stroke-width="3" fill="none" stroke-linecap="round"/>`}
+      <path class="arm-l" d="M33 122 q-20 2 -22 22" stroke="${INK}" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <path class="arm-r" d="M97 122 q20 2 22 22" stroke="${INK}" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <rect x="33" y="110" width="64" height="48" rx="16" fill="${o.c}" stroke="${INK}" stroke-width="4"/>
+      <text x="65" y="140" text-anchor="middle" fill="#fff" font-family="Fredoka,Segoe UI,sans-serif" font-weight="700" font-size="17">${o.t}</text></svg>`,
+  };
+  const drawChars = (root) => root.querySelectorAll("[data-char]").forEach(n => {
+    const d = n.dataset;
+    n.insertAdjacentHTML("afterbegin", CHAR[d.char]({c: d.c || "#2a78d6", s: +(d.s || 1), m: d.m === "1", t: d.t || "E2B"}));
+  });
+
+  // ---------- slide 3: the four investigations (reports in runs/fanout-2026-12-16) ----------
+  const INV = [
+    ["gpu", "#eb6834", "GPU", "Why does the GPU break the answers?", "<b>float16 activations.</b> Past 2,048 tokens the position is rounded, and copied digits and names slip."],
+    ["memrt", "#6250d6", "RAM", "What does the running app hold?", "<b>Most likely the GPU-first default.</b> ~2.8 GB counted on the GPU, against ~1.0 GB on the CPU."],
+    ["memmodel", "#eda100", "KV", "What does the bundle itself hold?", "<b>Buffers sized for 4,096 tokens.</b> 690 MB of prefill buffers and a cache the app half uses."],
+    ["parity", "#1baf7a", "A/B", "Why does the app score lower than our eval?", "<b>Not the model's input.</b> Two gaps in the app's code: the tool selector and one hint line."],
+  ];
+  INV.forEach(([name, c, t, q, a], i) => {
+    const x = 64 + i * 292, d = .6 + i * 1.2;
+    const box = el(`<div>
+      <div class="char an pop" data-char="robot" data-m="1" data-c="${c}" data-t="${t}" data-s=".62" style="left:${x + 98}px;top:140px;--d:${d}s"></div>
+      <span class="tag an pop" style="left:${x}px;top:150px;--d:${(d + .2).toFixed(2)}s;background:#fff">${name}</span>
+      <div class="card pad an pop" style="left:${x}px;top:252px;width:276px;height:212px;--d:${(d + .4).toFixed(2)}s">
+        <div class="t">question</div><div class="q"></div><div class="a an fade" style="--d:${(d + 3.2).toFixed(2)}s">${a}</div></div></div>`);
+    box.querySelector(".q").textContent = q;
+    $("inv3").appendChild(box);
+  });
+
+  // ---------- slide 4: float16 holds every integer up to 2,048, then every second one ----------
+  {
+    const P0 = 2044, N = 14, X = p => 34 + (p - P0) * 44;
+    const f16 = p => p <= 2048 ? p : (p % 2 === 0 ? p : ((p + 1) % 4 === 0 ? p + 1 : p - 1));
+    let s = `<svg width="628" height="236" aria-hidden="true" font-family="Nunito,sans-serif">`;
+    s += `<text x="4" y="14" font-size="12" font-weight="800" fill="#5a6280" letter-spacing=".06em">TOKEN POSITION</text>`;
+    s += `<text x="4" y="222" font-size="12" font-weight="800" fill="#5a6280" letter-spacing=".06em">AFTER THE CAST TO FLOAT16</text>`;
+    s += `<line class="an fade" style="--d:2.2s" x1="${X(2048) + 22}" y1="22" x2="${X(2048) + 22}" y2="204" stroke="#c62e2e" stroke-width="2.5" stroke-dasharray="6 5"/>`;
+    s += `<text class="an fade" style="--d:2.4s" x="${X(2048) + 28}" y="222" font-size="13" font-weight="800" fill="#c62e2e">2,048 = 2¹¹</text>`;
+    for (let i = 0; i < N; i++) {
+      const p = P0 + i, x = X(p), q = f16(p), same = q === p, d = (.6 + i * .06).toFixed(2), d2 = (2.6 + (p > 2048 ? .4 + (p - 2049) * .18 : i * .05)).toFixed(2);
+      s += `<g class="an pop" style="--d:${d}s;transform-box:fill-box;transform-origin:center"><rect x="${x - 19}" y="26" width="38" height="26" rx="6" fill="${p > 2048 ? "#fde4d8" : "#fff"}" stroke="${INK}" stroke-width="2"/>
+        <text x="${x}" y="44" text-anchor="middle" font-size="11.5" font-weight="800" fill="${INK}">${p}</text></g>`;
+      s += `<line class="an fade" style="--d:${d2}s" x1="${x}" y1="54" x2="${X(q)}" y2="170" stroke="${same ? "#0f7a4a" : "#c62e2e"}" stroke-width="${same ? 2 : 3}"/>`;
+    }
+    for (let i = 0; i < N; i++) {
+      const p = P0 + i, x = X(p), held = f16(p) === p, d = (1.6 + i * .06).toFixed(2);
+      s += `<circle class="an pop" style="--d:${d}s;transform-box:fill-box;transform-origin:center" cx="${x}" cy="180" r="${held ? 8 : 5}" fill="${held ? INK : "#fff"}" stroke="${held ? INK : "#c9cfdf"}" stroke-width="2"/>`;
+      if (held) s += `<text class="an fade" style="--d:${d}s" x="${x}" y="203" text-anchor="middle" font-size="10.5" font-weight="700" fill="#5a6280">${p}</text>`;
+    }
+    $("line4").innerHTML = s + `</svg>`;
+  }
+
+  // ---------- slide 5: what float16 wrote, and what it should have ----------
+  const ERR = [["max_price:40", "the user's limit was 400 TL"], ["30 liraya", "the price was 310 TL"], ["Saat 20:020.", "the time was 20:02"],
+    ["Künefe 80 TL, Kazandibi 15 TL", "they cost 180 and 150 TL"], ["Kod: 222111154 TL", "copy test, 2,720–3,760 tokens"]];
+  ERR.forEach(([w, r], i) => {
+    const d = 4 + i * .55;
+    const row = el(`<div style="display:flex;align-items:center;gap:12px;margin-top:11px">
+      <span class="chip no st an pop" style="--d:${d.toFixed(2)}s;font-size:12.5px"></span><span class="an fade" style="--d:${(d + .25).toFixed(2)}s;font:700 13px var(--body);color:var(--muted)"></span></div>`);
+    row.children[0].textContent = w; row.children[1].textContent = r;
+    $("err5").appendChild(row);
+  });
+
+  // ---------- slide 6: counted memory against the phones' limits ----------
+  {
+    const X = mb => 168 + mb / 4000 * 360, W = mb => mb / 4000 * 360;
+    const ROWS = [["CPU · warm", 989, "989 MB", "#1baf7a"], ["CPU · first load", 1141, "1,141 MB", "#1baf7a"],
+      ["GPU · float16", 2829, "2.83 GB", "#eb6834"], ["GPU · float32", 3700, "~3.7 GB", "#c62e2e"]];
+    let s = `<svg width="560" height="238" aria-hidden="true" font-family="Nunito,sans-serif">`;
+    [0, 1000, 2000, 3000, 4000].forEach(v => s += `<line x1="${X(v)}" y1="8" x2="${X(v)}" y2="192" stroke="#eef1f8" stroke-width="2"/><text x="${X(v)}" y="210" text-anchor="middle" font-size="11" font-weight="700" fill="#8e95ad">${v / 1000} GB</text>`);
+    ROWS.forEach(([k, v, t, c], i) => {
+      const y = 22 + i * 44, d = (.8 + i * .45 + (i > 1 ? .5 : 0)).toFixed(2);
+      s += `<text x="4" y="${y + 17}" font-size="13" font-weight="800" fill="${INK}">${k}</text>`;
+      s += `<rect class="an grow" style="--d:${d}s;--t:.9s;transform-box:fill-box" x="${X(0)}" y="${y}" width="${W(v)}" height="24" rx="6" fill="${c}" stroke="${INK}" stroke-width="2"${i === 3 ? ' stroke-dasharray="5 4" fill-opacity=".55"' : ""}/>`;
+      s += `<text class="an fade" style="--d:${(+d + .7).toFixed(2)}s" x="${X(v) + 8}" y="${y + 17}" font-size="13" font-weight="800" fill="${INK}">${t}</text>`;
+    });
+    s += `<line class="an fade" style="--d:3s" x1="${X(2100)}" y1="4" x2="${X(2100)}" y2="196" stroke="#c62e2e" stroke-width="3" stroke-dasharray="7 5"/>`;
+    s += `<text class="an fade" style="--d:3.2s" x="${X(2100) - 6}" y="232" text-anchor="end" font-size="12.5" font-weight="800" fill="#c62e2e">4 GB iPhone: ~2.1 GB</text>`;
+    s += `<line class="an fade" style="--d:3.6s" x1="${X(3000)}" y1="4" x2="${X(3000)}" y2="196" stroke="#8e95ad" stroke-width="2.5" stroke-dasharray="4 5"/>`;
+    s += `<text class="an fade" style="--d:3.8s" x="${X(3000) + 6}" y="232" font-size="12" font-weight="700" fill="#5a6280">6 GB: ~3 GB (est.)</text>`;
+    $("mem6").innerHTML = s + `</svg>`;
+  }
+
+  // ---------- comparison tables ----------
+  const cmp = (id, heads, rows, d0, step) => {
+    const [h1, c1, h2, c2] = heads;
+    let h = `<div class="h"></div><div class="h" style="background:${c1}">${h1}</div><div class="h" style="background:${c2}">${h2}</div>`;
+    rows.forEach(([k, a, b], i) => {
+      const d = (d0 + i * step).toFixed(2), d2 = (d0 + i * step + .15).toFixed(2);
+      h += `<div class="k an fade" style="--d:${d}s">${k}</div><div class="an fade" style="--d:${d}s">${a}</div><div class="an fade" style="--d:${d2}s">${b}</div>`;
+    });
+    $(id).innerHTML = h;
+  };
+  const BAD = (t) => `<b style="color:var(--bad)">${t}</b>`, OK = (t) => `<b style="color:var(--ok)">${t}</b>`;
+  cmp("cmp6", ["CPU · ~1.0–1.15 GB", "var(--classes-t)", "GPU · ~2.8–3.7 GB", "var(--bad-t)"], [
+    ["iPhone, 4 GB<br><span style=\"font-weight:600\">limit ~2.1 GB</span>", "fits, narrowly", BAD("killed")],
+    ["iPhone, 6 GB<br><span style=\"font-weight:600\">~3 GB (est.)</span>", OK("fits"), BAD("at or over")],
+    ["Android, 4 GB<br><span style=\"font-weight:600\">1.2–1.8 GB free (est.)</span>", BAD("no") + ": its file pages do not fit too", BAD("killed")],
+    ["Android, 6 GB<br><span style=\"font-weight:600\">2–3 GB free (est.)</span>", "marginal", BAD("likely killed")],
+    ["8 GB and up", OK("fits"), OK("fits")],
+  ], 6.4, .5);
+
+  // ---------- slide 8: the KV cache and the prefill signature, cut ----------
+  {
+    let s = `<svg width="630" height="330" aria-hidden="true" font-family="Nunito,sans-serif">`;
+    // the KV cache: [1, 1, 4096, d] per layer, drawn as 15 layers of positions
+    s += `<text x="0" y="14" font-size="12" font-weight="800" fill="#5a6280" letter-spacing=".06em">KV CACHE · 15 LAYERS × POSITIONS</text>`;
+    for (let l = 0; l < 15; l++) {
+      const y = 26 + l * 11;
+      s += `<rect class="an fade" style="--d:${(.4 + l * .03).toFixed(2)}s" x="0" y="${y}" width="152" height="8" rx="2" fill="#e5e1fa" stroke="${INK}" stroke-width="1"/>`;
+      s += `<rect class="an fade" style="--d:${(.4 + l * .03).toFixed(2)}s" x="152" y="${y}" width="152" height="8" rx="2" fill="#e5e1fa" stroke="${INK}" stroke-width="1"/>`;
+      s += `<rect class="an fade" style="--d:${(1.6 + l * .02).toFixed(2)}s" x="152" y="${y}" width="152" height="8" rx="2" fill="#fbe2e1" stroke="#c62e2e" stroke-width="1"/>`;
+    }
+    s += `<text x="0" y="207" font-size="12" font-weight="700" fill="${INK}">0</text><text class="an fade" style="--d:1.6s" x="152" y="207" text-anchor="middle" font-size="12" font-weight="800" fill="#c62e2e">2,048</text><text x="304" y="207" text-anchor="end" font-size="12" font-weight="700" fill="${INK}">4,096</text>`;
+    s += `<text class="an fade" style="--d:1.9s" x="320" y="70" font-size="13" font-weight="800" fill="${INK}">151 → 75.5 MB</text>`;
+    s += `<text class="an fade" style="--d:2s" x="320" y="90" font-size="12" font-weight="700" fill="#5a6280">unused by the app</text>`;
+    // prefill: tokens read at a time
+    s += `<text x="0" y="238" font-size="12" font-weight="800" fill="#5a6280" letter-spacing=".06em">PREFILL SIGNATURES · TOKENS AT A TIME</text>`;
+    s += `<rect class="an pop" style="--d:2.2s;transform-box:fill-box;transform-origin:left" x="0" y="250" width="38" height="28" rx="6" fill="#fdeec9" stroke="${INK}" stroke-width="2"/><text x="19" y="269" text-anchor="middle" font-size="12" font-weight="800" fill="${INK}">128</text>`;
+    s += `<rect class="an pop" style="--d:2.4s;transform-box:fill-box;transform-origin:left" x="50" y="250" width="304" height="28" rx="6" fill="#fde4d8" stroke="${INK}" stroke-width="2"/><text class="an fade" style="--d:2.4s" x="202" y="269" text-anchor="middle" font-size="12" font-weight="800" fill="${INK}">prefill_1024 · 470.8 MB workspace</text>`;
+    s += `<rect class="an pop" style="--d:3.2s;transform-box:fill-box;transform-origin:left" x="50" y="290" width="152" height="28" rx="6" fill="#d6f3e7" stroke="${INK}" stroke-width="2"/><text class="an fade" style="--d:3.3s" x="126" y="309" text-anchor="middle" font-size="12" font-weight="800" fill="${INK}">prefill_512 · 134.8 MB</text>`;
+    s += `<text class="an fade" style="--d:3.6s" x="214" y="309" font-size="12" font-weight="700" fill="#5a6280">a 1,929-token prompt: 4 steps of 512</text>`;
+    // weights, untouched
+    s += `<g class="an pop" style="--d:3.8s;transform-box:fill-box;transform-origin:center">`;
+    for (let k = 0; k < 6; k++) s += `<rect x="${500 + (k % 2) * 62}" y="${30 + Math.floor(k / 2) * 46}" width="54" height="38" rx="6" fill="#dcebfb" stroke="${INK}" stroke-width="2"/>`;
+    s += `<text x="562" y="186" text-anchor="middle" font-size="12" font-weight="800" fill="${INK}">weights · 1,247 MB</text><text x="562" y="204" text-anchor="middle" font-size="12" font-weight="800" fill="#0f7a4a">byte for byte</text></g>`;
+    $("kv8").innerHTML = s + `</svg>`;
+  }
+
+  // ---------- slide 11: what the app does now (feast-mobile fanout/merged) ----------
+  const TILES = [
+    ["CPU by default", "The GPU only when picked: one attempt, float32 activations, no fallback. A saved \"auto\" reads as CPU.", "var(--classes-t)"],
+    ["A memory check before every load", "iOS os_proc_available_memory, Android availMem − threshold. CPU 1.15 GB, GPU 3.75 GB, plus 300 MB for the app.", "var(--decision-t)"],
+    ["Released when the chat closes", "on a phone with under 600 MB free; Android 14+ sends no warning in front.", "#fff"],
+    ["Caches go with the model", "LiteRT-LM's 1.25 GB CPU and 1.1 GB GPU caches were never deleted.", "#fff"],
+    ["The selector and Orası", "past meals offer my_visits, \"bana göre\" offers the preferences; Orası is the last tool's place.", "#fff"],
+    ["The 2,048-token bundle", "mustachio-app-c2048.litertlm, its sha256 checked; the context is fixed at 2,048.", "var(--classes-t)"],
+  ];
+  TILES.forEach(([h, s, c], i) => {
+    const t = el(`<div class="card pad an pop" style="position:relative;height:148px;background:${c};--d:${(1.8 + i * .9).toFixed(1)}s"><div class="q" style="margin:0"></div><div class="a"></div></div>`);
+    t.querySelector(".q").textContent = h; t.querySelector(".a").textContent = s;
+    $("tiles11").appendChild(t);
+  });
+
+  // ---------- charts ----------
+  const prow = (name, a, b, max, ta, tb, d) =>
+    `<div class="prow"><span class="k">${name}</span>
+      <span class="bt"><i class="an grow" style="--w:${a / max * 100}%;--c:var(--direct);--d:${d.toFixed(2)}s;--t:.9s"></i></span><span class="v" style="color:var(--direct)">${ta}</span>
+      <span class="bt"><i class="an grow" style="--w:${b / max * 100}%;--c:var(--classes);--d:${(d + .15).toFixed(2)}s;--t:.9s"></i></span><span class="v" style="color:var(--ok)">${tb}</span></div>`;
+  const bar = (name, col, v, text, d, color) =>
+    `<div class="rrow"><span class="k"><i style="background:${col}"></i>${name}</span><span class="bt"><i class="an grow" style="--w:${Math.max(v, v ? 1.5 : 0)}%;--c:${col};--d:${d.toFixed(2)}s;--t:.9s"></i></span><span class="v"${color ? ` style="color:${color}"` : ""}>${text}</span></div>`;
+  const legend = (a, b) => `<div class="legend"><span><i style="background:var(--direct)"></i>${a}</span><span><i style="background:var(--classes)"></i>${b}</span></div>`;
+  const CHARTS = {
+    gpu: (d) => `<div class="rsep" style="margin-top:6px;border:0;padding:0">identical to the CPU's output</div>` +
+      bar("float16 (the default)", "var(--active)", 48, "12 / 25", d) + bar("float32", "var(--classes)", 96, "24 / 25", d + .2, "var(--ok)") +
+      `<div class="rsep">an answer with a number the prompt never had</div>` +
+      bar("float16 (the default)", "var(--active)", 16, "4 / 25", d + 1, "var(--bad)") + bar("float32", "var(--classes)", 0, "0 / 25", d + 1.2, "var(--ok)") +
+      `<div class="rsep">a wrong tool call</div>` +
+      bar("float16 (the default)", "var(--active)", 8, "2 / 25", d + 2, "var(--bad)") + bar("float32", "var(--classes)", 0, "0 / 25", d + 2.2, "var(--ok)"),
+    memory9: (d) => legend("original (4,096 · prefill_1024)", "c2048 (2,048 · prefill_512)") +
+      prow("private · 0.19.1", 1019, 431, 2500, "1,019", "431", d) + prow("private · the app's 0.18.0-h", 1015, 424, 2500, "1,015", "424", d + .4) +
+      prow("working set · 0.19.1", 2444, 1855, 2500, "2,444", "1,855", d + .8),
+    speed9: (d) => legend("original", "c2048") +
+      prow("prefill", 213, 255, 280, "206–220", "254–257", d) + prow("decode", 12.8, 15.6, 18, "12.7–12.9", "15.5–15.7", d + .4),
+  };
+  document.querySelectorAll("[data-chart]").forEach((panel, p) => {
+    panel.insertAdjacentHTML("beforeend", CHARTS[panel.dataset.chart](panel.dataset.d ? +panel.dataset.d : 1 + (p % 4) * .25));
+  });
+  document.querySelectorAll('[data-chart="memory9"] .prow, [data-chart="speed9"] .prow').forEach(r => r.style.marginTop = "14px");
+  document.querySelectorAll('[data-chart="gpu"] .rrow').forEach(r => r.style.marginTop = "6px");
+  document.querySelectorAll('[data-chart="gpu"] .rsep').forEach(r => { r.style.marginTop = "8px"; r.style.paddingTop = "6px"; });
+  document.querySelectorAll('[data-chart="memory9"] .prow .v, [data-chart="speed9"] .prow .v').forEach(v => v.style.whiteSpace = "nowrap");
+  document.querySelectorAll('[data-chart="speed9"] .prow').forEach(r => r.style.gridTemplateColumns = "var(--kw,120px) 1fr 84px");
+  document.querySelectorAll('[data-chart="memory9"] .prow').forEach(r => r.style.gridTemplateColumns = "var(--kw,178px) 1fr 52px");
+
+  // ---------- slide 12: both bundles in the app's own loop ----------
+  {
+    const L = LIVE, box = $("live12");
+    box.appendChild(el(`<div class="panel an rise" style="left:64px;top:146px;width:600px;height:236px;--d:.3s;--kw:196px"><h3>The app's quality suite <small>${L.conversations} conversations · ${L.messages} messages</small></h3>
+      ${bar("original bundle", "var(--direct)", L.a.passed / L.messages * 100, `${L.a.passed} / ${L.messages}`, .8)}
+      ${bar("2,048-token bundle", "var(--classes)", L.b.passed / L.messages * 100, `${L.b.passed} / ${L.messages}`, 1.1, "var(--ok)")}
+      <div class="rsep">the two bundles, message by message</div>
+      ${bar("same answer text", "var(--classes)", L.sameText / L.messages * 100, `${L.sameText} / ${L.messages}`, 3.2, "var(--ok)")}
+      ${bar("same tool calls", "var(--classes)", L.sameCalls / L.messages * 100, `${L.sameCalls} / ${L.messages}`, 3.5, "var(--ok)")}</div>`));
+    box.appendChild(el(`<div class="take an pop" style="left:688px;top:146px;width:528px;height:236px;--d:2.4s;--c:var(--classes)"><div class="badge"></div><div class="who">How it ran</div><h3>The merged app, its runtime</h3>
+      <div class="s" style="font:600 13.5px/1.4 var(--body);color:var(--muted);margin-top:6px">AgentLoop, tools, selector and validator · LiteRT-LM 0.18.0-h · CPU · greedy · context 2,048</div>
+      <div class="nums" style="margin-top:14px"><div><b>${L.reopened} / ${L.messages}</b><span>messages reopened the chat</span></div><div><b>${fmt(L.maxPrompt)}</b><span>tokens, the longest prompt</span></div><div><b>${L.a.median} → ${L.b.median} s</b><span>median message, not paired</span></div></div></div>`));
+    box.appendChild(el(`<div class="lbl an fade" style="left:64px;top:398px;--d:6.2s">the ${L.failed} missed messages, the same in both: the model's, not the bundle's</div>`));
+    L.misses.forEach(([g, u, c, why], i) => {
+      const d = 6.4 + i * .5;
+      const row = el(`<div class="srow" style="top:${426 + i * 42}px">
+        <span class="tag an pop" style="--d:${d.toFixed(2)}s;background:${g === "draft" ? "var(--active2-t)" : "var(--classes-t)"}">${g}</span>
+        <span class="bub an fly" style="--d:${d.toFixed(2)}s;--fx:-30px;padding:5px 10px;font-size:13px"></span>
+        <span class="chip no an pop" style="--d:${(d + .25).toFixed(2)}s;padding:6px 10px"></span>
+        <span class="why an fade" style="--d:${(d + .4).toFixed(2)}s"></span></div>`);
+      row.querySelector(".bub").textContent = u; row.querySelector(".chip").textContent = c; row.querySelector(".why").textContent = why;
+      box.appendChild(row);
+    });
+  }
+
+  drawChars(document);
+
+  // subtitles: each line shows until the next one starts
+  document.querySelectorAll(".subs").forEach(box => {
+    const items = [...box.children];
+    items.forEach((s, i) => {
+      const at = +s.dataset.at, next = i < items.length - 1 ? +items[i + 1].dataset.at : null;
+      s.classList.add("an", next === null ? "caplast" : "capio");
+      s.style.setProperty("--d", at + "s");
+      if (next !== null) { s.style.setProperty("--t", (next - at) + "s"); s.classList.add("rm-hide"); }
+    });
+  });
+
+  // ---------- deck ----------
+  const stage = $("stage");
+  const slides = [...document.querySelectorAll(".slide")];
+  const dots = $("dots"), counter = $("counter");
+  const autoBtn = $("auto"), progress = $("progress");
+  let cur = -1, run = 0, timers = [], auto = false, autoTimer = 0;
+  slides.forEach((s, i) => {
+    const b = document.createElement("button");
+    b.setAttribute("aria-label", `Slide ${i + 1}: ${s.getAttribute("aria-label")}`);
+    b.addEventListener("click", () => show(i));
+    dots.appendChild(b);
+    s.querySelectorAll("[data-type]").forEach(n => { n.dataset.full = n.dataset.type; n.textContent = n.dataset.type; });
+  });
+  const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+  function typeIt(n, id) {
+    const txt = n.dataset.full, d = +(n.dataset.d || 0), cps = +(n.dataset.cps || 30);
+    if (reduce) { n.textContent = txt; return; }
+    n.textContent = "";
+    later(() => {
+      let i = 0;
+      n.classList.add("caret");
+      const step = () => { if (id !== run) return; n.textContent = txt.slice(0, ++i); if (i < txt.length) later(step, 1000 / cps); else n.classList.remove("caret"); };
+      step();
+    }, d * 1000);
+  }
+  function countUp(n, id) {
+    const to = +n.dataset.count, d = +(n.dataset.d || 0), dur = +(n.dataset.t || 1.1) * 1000;
+    const put = v => { n.textContent = Math.round(v).toLocaleString("en-US"); };
+    if (reduce) { put(to); return; }
+    put(0);
+    later(() => {
+      let t0 = null;
+      const f = now => {
+        if (id !== run) return;
+        if (t0 === null) t0 = now;
+        const k = Math.max(0, Math.min(1, (now - t0) / dur));
+        put(to * (1 - Math.pow(1 - k, 3)));
+        if (k < 1) requestAnimationFrame(f);
+      };
+      requestAnimationFrame(f);
+    }, d * 1000);
+    // the final value lands even if frames stop (background tab, capture)
+    later(() => { if (id === run) put(to); }, d * 1000 + dur + 120);
+  }
+  function play(s) {
+    run++;
+    timers.forEach(clearTimeout); timers = [];
+    s.classList.remove("play"); void s.offsetWidth; s.classList.add("play");
+    s.querySelectorAll(".caret").forEach(n => n.classList.remove("caret"));
+    s.querySelectorAll("[data-type]").forEach(n => typeIt(n, run));
+    s.querySelectorAll("[data-count]").forEach(n => countUp(n, run));
+    clearTimeout(autoTimer);
+    progress.style.transition = "none"; progress.style.width = "0";
+    if (auto) {
+      const ms = (+(s.dataset.dur || 8) + 1.5) * 1000;
+      requestAnimationFrame(() => { progress.style.transition = `width ${ms}ms linear`; progress.style.width = "100%"; });
+      autoTimer = setTimeout(() => { if (cur < slides.length - 1) show(cur + 1); else setAuto(false); }, ms);
+    }
+  }
+  function show(i) {
+    i = Math.max(0, Math.min(slides.length - 1, i));
+    if (cur >= 0) slides[cur].classList.remove("on", "play");
+    cur = i; slides[i].classList.add("on"); play(slides[i]);
+    [...dots.children].forEach((b, k) => b.classList.toggle("cur", k === i));
+    counter.textContent = `${i + 1} / ${slides.length}`;
+    try { history.replaceState(null, "", "#" + (i + 1)); } catch (e) {}
+  }
+  function setAuto(on) {
+    auto = on; autoBtn.setAttribute("aria-pressed", String(on)); autoBtn.textContent = on ? "❚❚ Pause" : "▶ Play clip";
+    if (on) play(slides[cur]); else { clearTimeout(autoTimer); progress.style.transition = "none"; progress.style.width = "0"; }
+  }
+  $("prev").onclick = () => show(cur - 1);
+  $("next").onclick = () => show(cur + 1);
+  $("replay").onclick = () => play(slides[cur]);
+  autoBtn.onclick = () => setAuto(!auto);
+  $("full").onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); };
+  addEventListener("keydown", e => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const k = e.key;
+    if (["ArrowRight", "PageDown", " ", "Enter"].includes(k)) { if (document.activeElement && document.activeElement.tagName === "A") return; e.preventDefault(); show(cur + 1); }
+    else if (["ArrowLeft", "PageUp", "Backspace"].includes(k)) { e.preventDefault(); show(cur - 1); }
+    else if (k === "Home") show(0); else if (k === "End") show(slides.length - 1);
+    else if (k === "r" || k === "R") play(slides[cur]);
+    else if (k === "p" || k === "P") setAuto(!auto);
+    else if (k === "f" || k === "F") $("full").click();
+  });
+  let x0 = null;
+  addEventListener("touchstart", e => { x0 = e.touches[0].clientX; }, {passive: true});
+  addEventListener("touchend", e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 50) show(cur + (dx < 0 ? 1 : -1)); });
+  const fit = () => { stage.style.transform = `scale(${Math.min(innerWidth / 1280, (innerHeight - 58) / 720)})`; };
+  addEventListener("resize", fit); fit();
+  const start = parseInt(location.hash.slice(1), 10);
+  show(Number.isFinite(start) ? start - 1 : 0);
+})();
+</script>
+</body>
+</html>
